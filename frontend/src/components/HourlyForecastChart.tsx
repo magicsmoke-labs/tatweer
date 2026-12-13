@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import {
+  Area,
   Bar,
   CartesianGrid,
   Cell,
@@ -27,47 +28,55 @@ const ForecastTooltip: React.FC<ForecastTooltipProps> = ({ active, payload }) =>
   }
   const pt = payload[0].payload;
   return (
-    <div className="rounded-sm border border-[#22262E] bg-[#0A0B0D] px-3 py-2 text-[11px] tabular-mono">
-      <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-[#22262E] pb-1">
-        <span className="font-semibold text-[#F3F4F6]">{pt.time_label} GST</span>
+    <div className="rounded-md border border-white/[0.1] bg-[#08090C]/95 px-3 py-2 text-[11px] backdrop-blur-md shadow-hud-float">
+      <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-white/[0.08] pb-1">
+        <span className="font-semibold text-[#F3F4F6] tabular-mono">
+          {pt.time_label} GST
+        </span>
         <span
-          className={
+          className={`text-[10px] font-medium tabular-mono ${
             pt.exceeds_threshold ? "text-[#F59E0B]" : "text-[#10B981]"
-          }
+          }`}
         >
-          {pt.exceeds_threshold ? "SALTATION ACTIVE" : "SUB-THRESHOLD"}
+          {pt.exceeds_threshold ? "Saltation active" : "Sub-threshold"}
         </span>
       </div>
       <div className="space-y-1">
         <div className="flex justify-between gap-4">
-          <span className="text-[#8B949E]">Wind Speed (10m)</span>
-          <span className="text-[#F3F4F6]">{pt.wind_speed_ms.toFixed(1)} m/s</span>
+          <span className="text-[#94A3B8]">Wind speed (10m)</span>
+          <span className="text-[#F3F4F6] tabular-mono">
+            {pt.wind_speed_ms.toFixed(1)} m/s
+          </span>
         </div>
         <div className="flex justify-between gap-4">
-          <span className="text-[#8B949E]">Normal Component u⊥</span>
-          <span className="text-[#F3F4F6]">{pt.u_perp_ms.toFixed(1)} m/s</span>
+          <span className="text-[#94A3B8]">Normal component u⊥</span>
+          <span className="text-[#F3F4F6] tabular-mono">
+            {pt.u_perp_ms.toFixed(1)} m/s
+          </span>
         </div>
         <div className="flex justify-between gap-4">
-          <span className="text-[#8B949E]">Bagnold Threshold uₜ</span>
-          <span className="text-[#F59E0B]">{pt.threshold_ut_ms.toFixed(2)} m/s</span>
+          <span className="text-[#94A3B8]">Bagnold threshold uₜ</span>
+          <span className="text-[#F59E0B] tabular-mono">
+            {pt.threshold_ut_ms.toFixed(2)} m/s
+          </span>
         </div>
         <div className="flex justify-between gap-4">
-          <span className="text-[#8B949E]">Unmitigated Flux</span>
-          <span className="text-[#F59E0B]">
+          <span className="text-[#94A3B8]">Unmitigated flux</span>
+          <span className="text-[#F59E0B] tabular-mono">
             {pt.unmitigated_flux_kg_m_h.toFixed(2)} kg/m·h
           </span>
         </div>
         <div className="flex justify-between gap-4">
-          <span className="text-[#8B949E]">Leeward Residual Flux</span>
-          <span className="text-[#10B981]">
+          <span className="text-[#94A3B8]">Leeward residual</span>
+          <span className="text-[#10B981] tabular-mono">
             {pt.residual_flux_kg_m_h.toFixed(2)} kg/m·h
           </span>
         </div>
-        <div className="flex justify-between gap-4 border-t border-[#22262E] pt-1 text-[10px] text-[#8B949E]">
+        <div className="flex justify-between gap-4 border-t border-white/[0.07] pt-1 text-[10px] text-[#94A3B8] tabular-mono">
           <span>
             {pt.temperature_c.toFixed(1)}°C · {pt.relative_humidity_pct.toFixed(0)}% RH
           </span>
-          <span>DIR {Math.round(pt.wind_dir_deg)}°</span>
+          <span>Dir {Math.round(pt.wind_dir_deg)}°</span>
         </div>
       </div>
     </div>
@@ -77,6 +86,11 @@ const ForecastTooltip: React.FC<ForecastTooltipProps> = ({ active, payload }) =>
 export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
   simulation,
 }) => {
+  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
+  const toggleSeries = (key: string) => {
+    setHiddenSeries((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const hourly = simulation?.hourly_forecast ?? [];
   const meta = simulation?.weather_meta;
 
@@ -89,90 +103,123 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
     Math.ceil(Math.max(...hourly.map((h) => h.wind_speed_ms), 8) + 2)
   );
 
+  const legendPills = [
+    { key: "flux", label: "Sand flux (> uₜ)", color: "#F59E0B" },
+    { key: "residual", label: "Leeward residual", color: "#10B981" },
+    { key: "wind", label: "Wind speed", color: "#F3F4F6" },
+    { key: "threshold", label: "Threshold uₜ", color: "#F59E0B", dashed: true },
+  ];
+
   return (
-    <section className="flex flex-col rounded-sm border border-[#22262E] bg-[#111317]">
+    <section className="flex flex-col rounded-md border border-[#1E2430] bg-[#11141B] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#22262E] px-4 py-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-2.5 px-4 pt-3.5 pb-2.5">
         <div>
-          <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[#F3F4F6]">
-            24h Sand Flux &amp; Wind Velocity Forecast
+          <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
+            24-hour sand flux &amp; wind forecast
           </h2>
-          <p className="text-[11px] text-[#8B949E]">
-            Bagnold cubic saltation (u − uₜ)³ · Hours exceeding humidity-adjusted
-            mobilization threshold highlighted in amber
+          <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+            Bagnold cubic saltation (u − uₜ)³ · Amber bars indicate threshold exceedance
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-mono">
-          <div className="rounded-sm border border-[#22262E] bg-[#0A0B0D] px-2.5 py-1">
-            <span className="text-[#8B949E]">PEAK </span>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-mono">
+          <div className="rounded border border-white/[0.07] bg-[#181C26] px-2 py-0.5 text-[#CBD5E1]">
+            <span className="text-[#94A3B8]">Peak </span>
             <span className="font-semibold text-[#F3F4F6]">
               {meta ? `${meta.peak_wind_ms.toFixed(1)} m/s` : "—"}
             </span>
           </div>
-          <div className="rounded-sm border border-[#22262E] bg-[#0A0B0D] px-2.5 py-1">
-            <span className="text-[#8B949E]">MEAN uₜ </span>
+          <div className="rounded border border-white/[0.07] bg-[#181C26] px-2 py-0.5">
+            <span className="text-[#94A3B8]">uₜ </span>
             <span className="font-semibold text-[#F59E0B]">
-              {meta ? `${meta.mean_threshold_ut_ms.toFixed(2)} m/s` : "—"}
+              {meta ? `${meta.mean_threshold_ut_ms.toFixed(2)}` : "—"}
             </span>
           </div>
           <div
-            className={`rounded-sm border px-2.5 py-1 ${
+            className={`rounded border px-2 py-0.5 font-medium ${
               (meta?.active_saltation_hours ?? 0) > 0
-                ? "border-[#F59E0B]/50 bg-[#F59E0B]/10 text-[#F59E0B]"
-                : "border-[#10B981]/50 bg-[#10B981]/10 text-[#10B981]"
+                ? "border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]"
+                : "border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]"
             }`}
             data-testid="active-saltation-hours"
           >
-            <span className="font-semibold">
-              {meta ? `${meta.active_saltation_hours}/24H` : "—"}
-            </span>{" "}
-            <span>EXCEEDANCE</span>
+            {meta ? `${meta.active_saltation_hours}/24h` : "—"} exceedance
           </div>
         </div>
       </div>
 
-      {/* Legend Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#22262E] bg-[#0D0F13] px-4 py-1.5 text-[10px] uppercase tracking-wider tabular-mono">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="flex items-center gap-1.5 text-[#F59E0B]">
-            <span className="inline-block h-2.5 w-2.5 bg-[#F59E0B]" />
-            Unmitigated Sand Flux (&gt; uₜ, kg/m·h)
-          </span>
-          <span className="flex items-center gap-1.5 text-[#10B981]">
-            <span className="inline-block h-0.5 w-4 bg-[#10B981]" />
-            Leeward Residual Flux (kg/m·h)
-          </span>
-          <span className="flex items-center gap-1.5 text-[#F3F4F6]">
-            <span className="inline-block h-0.5 w-4 bg-[#F3F4F6]" />
-            Wind Speed (m/s)
-          </span>
-          <span className="flex items-center gap-1.5 text-[#F59E0B]">
-            <span className="inline-block w-4 border-t border-dashed border-[#F59E0B]" />
-            Bagnold Threshold uₜ (m/s)
-          </span>
+      {/* Interactive Legend Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-y border-white/[0.06] bg-[#0B0D13] px-4 py-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {legendPills.map((item) => {
+            const isHidden = Boolean(hiddenSeries[item.key]);
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => toggleSeries(item.key)}
+                aria-pressed={!isHidden}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-all ${
+                  isHidden
+                    ? "border-white/[0.05] bg-[#11141B] text-[#64748B] line-through opacity-60"
+                    : "border-white/[0.08] bg-[#181C26] text-[#CBD5E1] hover:border-white/[0.16]"
+                }`}
+              >
+                {item.dashed ? (
+                  <span
+                    className="inline-block w-3 border-t border-dashed"
+                    style={{ borderColor: item.color }}
+                  />
+                ) : (
+                  <span
+                    className="inline-block h-2 w-2 rounded-full"
+                    style={{ backgroundColor: item.color }}
+                  />
+                )}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <span className="text-[#6E7681]">ASIA/DUBAI (GST)</span>
+        <span className="text-[10px] text-[#64748B] tabular-mono">
+          Asia/Dubai (GST)
+        </span>
       </div>
 
       {/* Chart Canvas */}
-      <div className="h-[255px] w-full px-2 py-3">
+      <div className="h-[235px] w-full px-2 pt-3 pb-2">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={hourly}
-            margin={{ top: 10, right: 16, left: 0, bottom: 4 }}
+            margin={{ top: 8, right: 14, left: 0, bottom: 2 }}
           >
+            <defs>
+              <linearGradient id="amberFluxBarGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#F59E0B" stopOpacity={0.88} />
+                <stop offset="100%" stopColor="#F59E0B" stopOpacity={0.18} />
+              </linearGradient>
+              <linearGradient id="calmFluxBarGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#334155" stopOpacity={0.65} />
+                <stop offset="100%" stopColor="#1E293B" stopOpacity={0.15} />
+              </linearGradient>
+              <linearGradient id="residualFluxGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10B981" stopOpacity={0.22} />
+                <stop offset="100%" stopColor="#10B981" stopOpacity={0.01} />
+              </linearGradient>
+            </defs>
+
             <CartesianGrid
-              stroke="#22262E"
-              strokeDasharray="2 3"
+              stroke="#1E2430"
+              strokeDasharray="2 4"
               vertical={false}
             />
             <XAxis
               dataKey="time_label"
               interval={2}
-              stroke="#22262E"
+              stroke="#1E2430"
               tick={{
-                fill: "#8B949E",
+                fill: "#94A3B8",
                 fontSize: 10,
                 fontFamily: "JetBrains Mono, monospace",
               }}
@@ -180,11 +227,11 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
             <YAxis
               yAxisId="flux"
               domain={[0, Math.ceil(maxFlux * 1.15)]}
-              stroke="#22262E"
-              width={46}
+              stroke="#1E2430"
+              width={44}
               tickFormatter={(v: number) => `${v}`}
               tick={{
-                fill: "#8B949E",
+                fill: "#94A3B8",
                 fontSize: 10,
                 fontFamily: "JetBrains Mono, monospace",
               }}
@@ -193,61 +240,73 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
               yAxisId="wind"
               orientation="right"
               domain={[0, maxWind]}
-              stroke="#22262E"
+              stroke="#1E2430"
               width={42}
               tickFormatter={(v: number) => `${v}m/s`}
               tick={{
-                fill: "#8B949E",
+                fill: "#94A3B8",
                 fontSize: 10,
                 fontFamily: "JetBrains Mono, monospace",
               }}
             />
-            <Bar
-              yAxisId="flux"
-              dataKey="unmitigated_flux_kg_m_h"
-              name="Unmitigated Flux"
-              barSize={12}
-              isAnimationActive={false}
-            >
-              {hourly.map((entry) => (
-                <Cell
-                  key={`cell-${entry.hour_index}`}
-                  fill={entry.exceeds_threshold ? "#F59E0B" : "#22262E"}
-                  fillOpacity={entry.exceeds_threshold ? 0.72 : 0.6}
-                />
-              ))}
-            </Bar>
-            <Line
-              yAxisId="flux"
-              type="monotone"
-              dataKey="residual_flux_kg_m_h"
-              name="Leeward Residual Flux"
-              stroke="#10B981"
-              strokeWidth={1.8}
-              dot={false}
-              isAnimationActive={false}
-            />
-            <Line
-              yAxisId="wind"
-              type="monotone"
-              dataKey="wind_speed_ms"
-              name="Wind Speed"
-              stroke="#F3F4F6"
-              strokeWidth={1.8}
-              dot={false}
-              isAnimationActive={false}
-            />
-            <Line
-              yAxisId="wind"
-              type="monotone"
-              dataKey="threshold_ut_ms"
-              name="Threshold uₜ"
-              stroke="#F59E0B"
-              strokeWidth={1.4}
-              strokeDasharray="4 3"
-              dot={false}
-              isAnimationActive={false}
-            />
+            {!hiddenSeries.flux && (
+              <Bar
+                yAxisId="flux"
+                dataKey="unmitigated_flux_kg_m_h"
+                name="Unmitigated flux"
+                barSize={12}
+                radius={[2, 2, 0, 0]}
+                isAnimationActive={false}
+              >
+                {hourly.map((entry) => (
+                  <Cell
+                    key={`cell-${entry.hour_index}`}
+                    fill={
+                      entry.exceeds_threshold
+                        ? "url(#amberFluxBarGrad)"
+                        : "url(#calmFluxBarGrad)"
+                    }
+                  />
+                ))}
+              </Bar>
+            )}
+            {!hiddenSeries.residual && (
+              <Area
+                yAxisId="flux"
+                type="monotone"
+                dataKey="residual_flux_kg_m_h"
+                name="Leeward residual"
+                stroke="#10B981"
+                strokeWidth={1.8}
+                fill="url(#residualFluxGrad)"
+                isAnimationActive={false}
+              />
+            )}
+            {!hiddenSeries.wind && (
+              <Line
+                yAxisId="wind"
+                type="monotone"
+                dataKey="wind_speed_ms"
+                name="Wind speed"
+                stroke="#F3F4F6"
+                strokeWidth={1.8}
+                dot={false}
+                isAnimationActive={false}
+              />
+            )}
+            {!hiddenSeries.threshold && (
+              <Line
+                yAxisId="wind"
+                type="monotone"
+                dataKey="threshold_ut_ms"
+                name="Threshold uₜ"
+                stroke="#F59E0B"
+                strokeWidth={1.4}
+                strokeDasharray="4 3"
+                dot={false}
+                isAnimationActive={false}
+              />
+            )}
             <Tooltip content={<ForecastTooltip />} />
           </ComposedChart>
         </ResponsiveContainer>

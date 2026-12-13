@@ -16,62 +16,86 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 }) => {
   const weatherMeta = simulation?.weather_meta;
 
-  let statusLabel = "SYNCING TELEMETRY";
-  let statusTone = "border-[#22262E] text-[#8B949E]";
-  let dotColor = "bg-[#8B949E]";
+  let statusLabel = "Syncing telemetry";
+  let statusTone =
+    "border-white/[0.08] bg-[#181C26] text-[#94A3B8]";
+  let dotColor = "bg-[#94A3B8]";
 
   if (weatherMeta) {
     if (weatherMeta.shamal_override) {
-      statusLabel = `SHAMAL OVERRIDE · ${weatherMeta.peak_wind_ms.toFixed(1)} M/S NW`;
-      statusTone = "border-[#F59E0B]/50 text-[#F59E0B] bg-[#F59E0B]/10";
+      statusLabel = `Shamal · ${weatherMeta.peak_wind_ms.toFixed(1)} m/s NW`;
+      statusTone =
+        "border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]";
       dotColor = "bg-[#F59E0B]";
     } else if (weatherMeta.is_live) {
-      statusLabel = "LIVE · OPEN-METEO";
-      statusTone = "border-[#10B981]/50 text-[#10B981] bg-[#10B981]/10";
+      statusLabel = "Live · Open-Meteo";
+      statusTone =
+        "border-[#10B981]/35 bg-[#10B981]/10 text-[#10B981]";
       dotColor = "bg-[#10B981]";
     } else {
-      statusLabel = "OFFLINE CACHE";
-      statusTone = "border-[#F59E0B]/50 text-[#F59E0B] bg-[#F59E0B]/10";
+      statusLabel = "Offline Cache";
+      statusTone =
+        "border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]";
       dotColor = "bg-[#F59E0B]";
     }
   }
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#22262E] bg-[#111317] px-4 py-2.5">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-baseline gap-2">
-          <h1 className="text-[15px] font-semibold tracking-tight text-[#F3F4F6]">
-            SITR{" "}
+    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#1E2430] bg-[#11141B] px-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      {/* Left Brand & Track Identity */}
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <polygon
+              points="8,1 15,8 8,15 1,8"
+              fill="rgba(16,185,129,0.16)"
+              stroke="#10B981"
+              strokeWidth="1.25"
+            />
+            <rect x="6.5" y="6.5" width="3" height="3" fill="#10B981" />
+          </svg>
+          <h1 className="flex items-baseline gap-2 truncate text-[14px] font-semibold tracking-tight text-[#F3F4F6]">
+            <span>SITR</span>
             <span className="font-medium text-[#10B981]" dir="rtl">
               (سِتْر)
-            </span>{" "}
-            <span className="font-normal text-[#8B949E]">—</span>{" "}
-            <span className="font-medium text-[#F3F4F6]">
+            </span>
+            <span className="hidden text-[#475569] sm:inline">/</span>
+            <span className="hidden font-normal text-[#CBD5E1] sm:inline">
               Al Dhafra Desert Protection Console
             </span>
           </h1>
         </div>
-        <span className="rounded-sm border border-[#22262E] bg-[#0A0B0D] px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider text-[#8B949E]">
+
+        <span className="hidden rounded border border-white/[0.08] bg-[#181C26] px-2 py-0.5 text-[11px] font-medium text-[#94A3B8] md:inline-flex">
           Tatweer Track 1 · Environment
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Right Status & Export Actions */}
+      <div className="flex shrink-0 items-center gap-2.5">
         <div
-          className={`flex items-center gap-2 rounded-sm border px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider tabular-mono ${statusTone}`}
+          className={`flex items-center gap-2 rounded border px-2.5 py-1 text-[11px] font-medium tabular-mono transition-colors ${statusTone}`}
           data-testid="telemetry-status"
         >
-          <span className={`inline-block h-1.5 w-1.5 rounded-none ${dotColor}`} />
-          <span>{loading ? "COMPUTING..." : statusLabel}</span>
+          <span
+            className={`inline-block h-1.5 w-1.5 rounded-full ${dotColor}`}
+          />
+          <span>{loading ? "Computing..." : statusLabel}</span>
         </div>
 
-        <div className="flex items-center">
+        <div className="flex items-center overflow-hidden rounded border border-white/[0.1] bg-[#181C26] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
           <button
             type="button"
             disabled={!simulation}
             onClick={onExportCsv}
             data-testid="export-site-spec-btn"
-            className="rounded-l-sm border border-[#10B981]/60 bg-[#10B981]/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#F3F4F6] transition-colors hover:bg-[#10B981]/25 disabled:cursor-not-allowed disabled:opacity-40"
+            className="cursor-pointer px-3 py-1 text-[12px] font-medium text-[#F3F4F6] transition-colors hover:bg-[#10B981]/18 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Export Site Spec
           </button>
@@ -80,7 +104,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             disabled={!simulation}
             onClick={onExportJson}
             title="Download JSON Bill of Materials"
-            className="rounded-r-sm border border-l-0 border-[#22262E] bg-[#0A0B0D] px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-[#8B949E] tabular-mono transition-colors hover:border-[#10B981]/60 hover:text-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40"
+            className="cursor-pointer border-l border-white/[0.08] bg-[#141821] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] tabular-mono transition-colors hover:bg-[#202634] hover:text-[#F3F4F6] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981] disabled:cursor-not-allowed disabled:opacity-40"
           >
             JSON
           </button>

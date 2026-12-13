@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AlDhafraMap } from "./components/AlDhafraMap";
 import { ControlPanel } from "./components/ControlPanel";
 import { DownwindProfileChart } from "./components/DownwindProfileChart";
 import { HeaderBar } from "./components/HeaderBar";
@@ -133,13 +134,20 @@ export const App: React.FC = () => {
     []
   );
 
-  const activeScenario = scenarios.find((s) => s.id === activeScenarioId);
+  const activeScenario =
+    scenarios.find((s) => s.id === activeScenarioId) ?? null;
+  const activeDesign = designs.find((d) => d.id === designId) ?? null;
   const siteLabel = activeScenario
     ? activeScenario.name
     : `Custom Al Dhafra (${lat.toFixed(4)}N, ${lon.toFixed(4)}E)`;
 
+  const windDirDeg = simulation?.weather_meta.prevailing_wind_dir_deg ?? 318;
+  const peakWindMs = simulation?.weather_meta.peak_wind_ms ?? 7.8;
+  const thresholdUtMs = simulation?.weather_meta.mean_threshold_ut_ms ?? 5.9;
+  const shelteredZoneM = simulation?.kpis.sheltered_zone_m ?? 22.0;
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#0A0B0D] text-[#F3F4F6]">
+    <div className="flex min-h-screen flex-col bg-[#08090C] text-[#F3F4F6] lg:h-screen lg:overflow-hidden">
       <HeaderBar
         simulation={simulation}
         loading={loading}
@@ -148,82 +156,182 @@ export const App: React.FC = () => {
       />
 
       {error && (
-        <div className="border-b border-[#F59E0B]/50 bg-[#F59E0B]/10 px-4 py-2 text-[11px] text-[#F59E0B] tabular-mono">
-          TELEMETRY FAULT: {error}
+        <div className="shrink-0 border-b border-[#F59E0B]/40 bg-[#F59E0B]/10 px-4 py-1.5 text-[12px] text-[#F59E0B]">
+          Telemetry fault: {error}
         </div>
       )}
 
-      <div className="grid flex-1 grid-cols-1 lg:grid-cols-[410px_minmax(0,1fr)] xl:grid-cols-[440px_minmax(0,1fr)]">
-        <ControlPanel
-          scenarios={scenarios}
-          designs={designs}
-          activeScenarioId={activeScenarioId}
-          lat={lat}
-          lon={lon}
-          corridorBearingDeg={corridorBearingDeg}
-          corridorLengthM={corridorLengthM}
-          barrierHeightM={barrierHeightM}
-          designId={designId}
-          shamalOverride={shamalOverride}
-          maHawaEnabled={maHawaEnabled}
-          flyTrigger={flyTrigger}
-          simulation={simulation}
-          onSelectScenario={handleSelectScenario}
-          onSelectCustomLocation={handleSelectCustomLocation}
-          onToggleShamal={setShamalOverride}
-          onSelectDesign={setDesignId}
-          onChangeCorridorLength={setCorridorLengthM}
-          onChangeBarrierHeight={setBarrierHeightM}
-          onChangeBearing={setCorridorBearingDeg}
-          onToggleMaHawa={setMaHawaEnabled}
-        />
+      {/* Map-First Full-Viewport Split Workspace */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[58%_42%] xl:grid-cols-[60%_40%]">
+        {/* LEFT HERO STAGE: Full-height Al Dhafra GIS Map + Bottom Docked Control HUD */}
+        <section
+          aria-label="Al Dhafra Tactical GIS Viewport"
+          className="relative min-h-[580px] lg:h-full lg:min-h-0"
+        >
+          <AlDhafraMap
+            lat={lat}
+            lon={lon}
+            corridorBearingDeg={corridorBearingDeg}
+            corridorLengthM={corridorLengthM}
+            shelteredZoneM={shelteredZoneM}
+            windDirDeg={windDirDeg}
+            windSpeedMs={peakWindMs}
+            thresholdUtMs={thresholdUtMs}
+            meanTempC={simulation?.weather_meta.mean_temp_c}
+            meanRhPct={simulation?.weather_meta.mean_rh_pct}
+            activeScenario={activeScenario}
+            flyTrigger={flyTrigger}
+            onSelectLocation={handleSelectCustomLocation}
+          />
 
-        <main className="flex flex-col gap-3 p-4">
+          {/* Bottom Docked Scenario & Barrier Control Bar */}
+          <div className="pointer-events-none absolute inset-x-3.5 bottom-3.5 z-10">
+            <ControlPanel
+              scenarios={scenarios}
+              designs={designs}
+              activeScenarioId={activeScenarioId}
+              corridorBearingDeg={corridorBearingDeg}
+              corridorLengthM={corridorLengthM}
+              barrierHeightM={barrierHeightM}
+              designId={designId}
+              shamalOverride={shamalOverride}
+              maHawaEnabled={maHawaEnabled}
+              onSelectScenario={handleSelectScenario}
+              onToggleShamal={setShamalOverride}
+              onSelectDesign={setDesignId}
+              onChangeCorridorLength={setCorridorLengthM}
+              onChangeBarrierHeight={setBarrierHeightM}
+              onChangeBearing={setCorridorBearingDeg}
+              onToggleMaHawa={setMaHawaEnabled}
+            />
+          </div>
+        </section>
+
+        {/* RIGHT DOCKED TELEMETRY RAIL (Generously Spaced & Scrollable) */}
+        <main className="telemetry-scroll flex flex-col gap-4 border-t border-[#1E2430] bg-[#08090C] p-4 lg:h-full lg:overflow-y-auto lg:border-l lg:border-t-0 lg:p-5">
           <KpiStrip simulation={simulation} />
-          <DownwindProfileChart simulation={simulation} />
+
+          <DownwindProfileChart
+            simulation={simulation}
+            activeDesign={activeDesign}
+          />
+
           <HourlyForecastChart simulation={simulation} />
 
-          {/* Bottom Engineering Spec / Bill of Materials Strip */}
+          {/* Ma Hawa AWG Restoration & Site Bill of Materials */}
           {simulation && (
-            <section className="grid grid-cols-2 divide-y divide-[#22262E] rounded-sm border border-[#22262E] bg-[#111317] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-              <div className="px-3 py-2">
-                <div className="text-[9px] uppercase tracking-wider text-[#8B949E]">
-                  Post Spacing
+            <section className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
+                <div>
+                  <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
+                    Ma Hawa AWG bio-stabilization &amp; site spec
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                    Permanent root lock using native Ghaf, Arta &amp; Rimth shrubs
+                    irrigated from atmospheric water generation
+                  </p>
                 </div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                  {simulation.bom_spec.recommended_post_spacing_m.toFixed(1)} m
-                </div>
+                <span
+                  className={`rounded border px-2 py-0.5 text-[11px] font-medium tabular-mono ${
+                    maHawaEnabled
+                      ? "border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]"
+                      : "border-white/[0.08] bg-[#181C26] text-[#94A3B8]"
+                  }`}
+                >
+                  {maHawaEnabled
+                    ? `${simulation.ma_hawa.stabilization_months} mo root lock`
+                    : "AWG paused"}
+                </span>
               </div>
-              <div className="px-3 py-2">
-                <div className="text-[9px] uppercase tracking-wider text-[#8B949E]">
-                  Structural Posts
+
+              {maHawaEnabled ? (
+                <div
+                  className="mt-3 grid grid-cols-3 gap-2.5"
+                  data-testid="ma-hawa-panel"
+                >
+                  <div className="rounded border border-white/[0.06] bg-[#181C26] px-3 py-2.5">
+                    <div className="text-[11px] text-[#94A3B8]">
+                      Freshwater demand
+                    </div>
+                    <div className="mt-1 text-[17px] font-semibold text-[#10B981] tabular-mono">
+                      {Math.round(
+                        simulation.ma_hawa.liters_per_day
+                      ).toLocaleString()}{" "}
+                      <span className="text-[11px] font-normal text-[#94A3B8]">
+                        L/day
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded border border-white/[0.06] bg-[#181C26] px-3 py-2.5">
+                    <div className="text-[11px] text-[#94A3B8]">
+                      Native shrubs
+                    </div>
+                    <div className="mt-1 text-[17px] font-semibold text-[#F3F4F6] tabular-mono">
+                      {simulation.ma_hawa.native_shrubs_supported.toLocaleString()}
+                    </div>
+                    <div className="text-[10px] text-[#94A3B8] tabular-mono">
+                      {simulation.ma_hawa.shrub_rows} rows ·{" "}
+                      {simulation.ma_hawa.drip_rate_l_per_shrub_day} L/d
+                    </div>
+                  </div>
+                  <div className="rounded border border-white/[0.06] bg-[#181C26] px-3 py-2.5">
+                    <div className="text-[11px] text-[#94A3B8]">
+                      Ma Hawa skids
+                    </div>
+                    <div className="mt-1 text-[17px] font-semibold text-[#F3F4F6] tabular-mono">
+                      {simulation.ma_hawa.recommended_awg_units}
+                    </div>
+                    <div className="text-[10px] text-[#94A3B8] tabular-mono">
+                      × 1,000 L/day solar
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                  {simulation.bom_spec.total_structural_posts.toLocaleString()}
+              ) : (
+                <div className="mt-3 flex items-center justify-between rounded border border-white/[0.06] bg-[#181C26]/70 px-3 py-2 text-[12px] text-[#94A3B8]">
+                  <span>
+                    Ma Hawa atmospheric water irrigation is disabled for this run.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMaHawaEnabled(true)}
+                    className="cursor-pointer font-medium text-[#10B981] hover:underline"
+                  >
+                    Enable AWG
+                  </button>
                 </div>
-              </div>
-              <div className="px-3 py-2">
-                <div className="text-[9px] uppercase tracking-wider text-[#8B949E]">
-                  Lattice Panels
+              )}
+
+              {/* Engineering Bill of Materials Strip */}
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-5">
+                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
+                  <div className="text-[10px] text-[#94A3B8]">Post spacing</div>
+                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
+                    {simulation.bom_spec.recommended_post_spacing_m.toFixed(1)} m
+                  </div>
                 </div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                  {simulation.bom_spec.lattice_panels_count.toLocaleString()}
+                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
+                  <div className="text-[10px] text-[#94A3B8]">Posts</div>
+                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
+                    {simulation.bom_spec.total_structural_posts.toLocaleString()}
+                  </div>
                 </div>
-              </div>
-              <div className="px-3 py-2">
-                <div className="text-[9px] uppercase tracking-wider text-[#8B949E]">
-                  Frond Bundles (15kg)
+                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
+                  <div className="text-[10px] text-[#94A3B8]">Panels</div>
+                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
+                    {simulation.bom_spec.lattice_panels_count.toLocaleString()}
+                  </div>
                 </div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                  {simulation.bom_spec.frond_bundles_count.toLocaleString()}
+                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
+                  <div className="text-[10px] text-[#94A3B8]">Frond bundles</div>
+                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
+                    {simulation.bom_spec.frond_bundles_count.toLocaleString()}
+                  </div>
                 </div>
-              </div>
-              <div className="px-3 py-2">
-                <div className="text-[9px] uppercase tracking-wider text-[#8B949E]">
-                  Service Cycle
-                </div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[#10B981] tabular-mono">
-                  {simulation.bom_spec.maintenance_interval_months} MO
+                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
+                  <div className="text-[10px] text-[#94A3B8]">Service cycle</div>
+                  <div className="mt-0.5 text-[13px] font-semibold text-[#10B981] tabular-mono">
+                    {simulation.bom_spec.maintenance_interval_months} mo
+                  </div>
                 </div>
               </div>
             </section>
