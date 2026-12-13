@@ -1,0 +1,73 @@
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: #0A0B0D;
+    color: #F3F4F6;
+    font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  }
+}
+
+.tabular-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Flat SCADA range slider — zero glow, zero shadow */
+input[type="range"].scada-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  background: #22262E;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].scada-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 16px;
+  background: #F3F4F6;
+  border: 1px solid #10B981;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+input[type="range"].scada-slider::-moz-range-thumb {
+  width: 10px;
+  height: 16px;
+  background: #F3F4F6;
+  border: 1px solid #10B981;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+/* Remove MapLibre default watermarks & attribution clutter */
+.maplibregl-ctrl-logo,
+.maplibregl-ctrl-attrib {
+  display: none !important;
+}
+
+/* Subtle dark scrollbars for console panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0A0B0D;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #22262E;
+  border-radius: 2px;
+}

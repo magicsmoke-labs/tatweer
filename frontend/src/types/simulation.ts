@@ -1,0 +1,142 @@
+export type BarrierDesignId =
+  | "dense_weave"
+  | "cross_lattice"
+  | "spaced_vertical"
+  | "control";
+
+export interface ScenarioPreset {
+  id: string;
+  name: string;
+  short_name: string;
+  category: string;
+  lat: number;
+  lon: number;
+  corridor_bearing_deg: number;
+  default_length_m: number;
+  default_height_m: number;
+  default_design: BarrierDesignId;
+  polyline: [number, number][];
+  description: string;
+  citation: string;
+}
+
+export interface BarrierDesignPreset {
+  id: BarrierDesignId;
+  name: string;
+  porosity: number;
+  porosity_label: string;
+  is_optimal: boolean;
+  post_spacing_m: number;
+  frond_kg_per_m2: number;
+  annual_capture_efficiency: number;
+  maintenance_interval_months: number;
+  tke_rating: string;
+  burial_risk: string;
+  summary: string;
+}
+
+export interface PresetsResponse {
+  scenarios: ScenarioPreset[];
+  designs: BarrierDesignPreset[];
+}
+
+export interface SimulationRequest {
+  lat: number;
+  lon: number;
+  corridor_bearing_deg: number;
+  corridor_length_m: number;
+  barrier_height_m: number;
+  design_id: BarrierDesignId;
+  shamal_override: boolean;
+  ma_hawa_enabled: boolean;
+  scenario_id: string | null;
+}
+
+export interface DownwindPoint {
+  x_h: number;
+  distance_m: number;
+  selected_u_ratio: number;
+  selected_deposition: number;
+  dense_weave_u_ratio: number;
+  cross_lattice_u_ratio: number;
+  spaced_vertical_u_ratio: number;
+  control_u_ratio: number;
+  dense_weave_deposition: number;
+  cross_lattice_deposition: number;
+  spaced_vertical_deposition: number;
+  control_deposition: number;
+}
+
+export interface HourlyForecastPoint {
+  hour_index: number;
+  time_label: string;
+  timestamp: string;
+  wind_speed_ms: number;
+  wind_dir_deg: number;
+  u_perp_ms: number;
+  threshold_ut_ms: number;
+  temperature_c: number;
+  relative_humidity_pct: number;
+  exceeds_threshold: boolean;
+  unmitigated_flux_kg_m_h: number;
+  residual_flux_kg_m_h: number;
+}
+
+export interface SimulationResponse {
+  site: {
+    lat: number;
+    lon: number;
+    corridor_bearing_deg: number;
+    corridor_length_m: number;
+    barrier_height_m: number;
+    design_id: BarrierDesignId;
+    design_name: string;
+    porosity_pct: number;
+    scenario_id: string | null;
+    polyline: [number, number][];
+  };
+  weather_meta: {
+    source: "live" | "offline_cache" | "shamal_override";
+    is_live: boolean;
+    shamal_override: boolean;
+    mean_wind_ms: number;
+    peak_wind_ms: number;
+    prevailing_wind_dir_deg: number;
+    mean_temp_c: number;
+    mean_rh_pct: number;
+    mean_threshold_ut_ms: number;
+    active_saltation_hours: number;
+    daily_unmitigated_flux_kg_m: number;
+  };
+  kpis: {
+    sand_blocked_tonnes_yr: number;
+    capture_efficiency_pct: number;
+    palm_waste_tonnes: number;
+    equivalent_palms_pruned: number;
+    cost_saved_aed: number;
+    co2_avoided_kg: number;
+    sheltered_zone_m: number;
+    sheltered_zone_h: number;
+  };
+  design_comparison_sheltered_h: Record<BarrierDesignId, number>;
+  ma_hawa: {
+    enabled: boolean;
+    liters_per_day: number;
+    native_shrubs_supported: number;
+    recommended_awg_units: number;
+    awg_unit_capacity_l_day: number;
+    drip_rate_l_per_shrub_day: number;
+    shrub_rows: number;
+    species_mix: string;
+    stabilization_months: number;
+  };
+  bom_spec: {
+    recommended_post_spacing_m: number;
+    total_structural_posts: number;
+    lattice_panels_count: number;
+    frond_bundles_count: number;
+    maintenance_interval_months: number;
+  };
+  downwind_profile: DownwindPoint[];
+  hourly_forecast: HourlyForecastPoint[];
+}

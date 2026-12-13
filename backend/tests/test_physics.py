@@ -1,0 +1,172 @@
+"""Unit and integration tests for SITR Bagnold physics, wake aerodynamics, weather & API."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+try:
+    from backend import main, physics, presets, weather
+except ImportError:
+    import main, physics, presets, weather  # type: ignore
+
+
+def test_bagnold_threshold_and_cubic_flux_scaling() -> None:
+    u_t_dry = physics.compute_threshold_velocity(15.0)
+    u_t_mid = physics.compute_threshold_velocity(45.0)
+    u_t_humid = physics.compute_threshold_velocity(80.0)
+
+    assert 5.5 <= u_t_dry < u_t_mid < u_t_humid <= 6.55
+
+    # Strictly zero flux at or below threshold
+    assert physics.compute_hourly_sand_flux(u_t_dry - 0.5, u_t_dry, 1.0) == 0.0
+    assert physics.compute_hourly_sand_flux(u_t_dry, u_t_dry, 1.0) == 0.0
+
+    # Cubic scaling with (u - u_t)^3 when u > u_t
+    q_excess_2 = physics.compute_hourly_sand_flux(u_t_dry + 2.0, u_t_dry, 1.0)
+    q_excess_4 = physics.compute_hourly_sand_flux(u_t_dry + 4.0, u_t_dry, 1.0)
+    assert q_excess_2 > 0.0
+    assert pytest.approx(q_excess_4 / q_excess_2, rel=1e-3) == 8.0
+
+
+def test_perpendicular_wind_projection() -> None:
+    # 90-degree incidence -> full wind component
+    u_perp_90, inc_90 = physics.compute_perpendicular_wind(10.0, 360.0, 90.0)
+    assert pytest.approx(inc_90, abs=1e-4) == 1.0
+    assert pytest.approx(u_perp_90, abs=1e-2) == 10.0
+
+    # Parallel wind -> zero perpendicular component and zero corridor-crossing flux
+    u_perp_0, inc_0 = physics.compute_perpendicular_wind(14.0, 72.0, 72.0)
+    assert pytest.approx(inc_0, abs=1e-4) == 0.0
+    assert u_perp_0 == 0.0
+    assert physics.compute_hourly_sand_flux(14.0, 5.5, inc_0) == 0.0
+
+
+def test_cross_lattice_40_outperforms_dense_22_and_spaced_56_on_sheltered_zone() -> None:
+    cache_weather = weather.load_offline_cache()
+    results = {}
+    for design_id in ("dense_weave", "cross_lattice", "spaced_vertical", "control"):
+        results[design_id] = physics.run_simulation(
+            lat=23.9680,
+            lon=53.3100,
+            corridor_bearing_deg=72.0,
+            corridor_length_m=5000.0,
+            barrier_height_m=1.5,
+            design_id=design_id,
+            weather_bundle=cache_weather,
+            ma_hawa_enabled=True,
+            scenario_id="etihad_rail",
+        )
+
+    cl_m = results["cross_lattice"]["kpis"]["sheltered_zone_m"]
+    dw_m = results["dense_weave"]["kpis"]["sheltered_zone_m"]
+    sv_m = results["spaced_vertical"]["kpis"]["sheltered_zone_m"]
+    ct_m = results["control"]["kpis"]["sheltered_zone_m"]
+
+    assert cl_m > dw_m > 0.0
+    assert cl_m > sv_m > 0.0
+    assert ct_m == 0.0
+
+    # Cross-lattice should reach ~14H-15H sheltered leeward reach
+    cl_h = results["cross_lattice"]["kpis"]["sheltered_zone_h"]
+    assert 13.5 <= cl_h <= 15.5
+
+    # Cross-lattice also achieves highest annual sand capture without self-burial degradation
+    assert results["cross_lattice"]["kpis"]["sand_blocked_tonnes_yr"] > results["dense_weave"]["kpis"]["sand_blocked_tonnes_yr"]
+    assert results["cross_lattice"]["kpis"]["sand_blocked_tonnes_yr"] > results["spaced_vertical"]["kpis"]["sand_blocked_tonnes_yr"]
+    assert results["control"]["kpis"]["sand_blocked_tonnes_yr"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_shamal_override_injects_15ms_nw_storm_profile() -> None:
+    shamal = await weather.fetch_weather(23.9680, 53.3100, shamal_override=True)
+    assert shamal["source"] == "shamal_override"
+    assert shamal["shamal_override"] is True
+    assert len(shamal["hourly"]) == 24
+
+    peak_speed = max(h["wind_speed_ms"] for h in shamal["hourly"])
+    assert peak_speed >= 15.0
+
+    # Confirm NW wind bearing (305-330 deg)
+    assert all(310.0 <= h["wind_dir_deg"] <= 330.0 for h in shamal["hourly"])
+
+    calm_sim = physics.run_simulation(
+        lat=23.9680,
+        lon=53.3100,
+        corridor_bearing_deg=72.0,
+        corridor_length_m=5000.0,
+        barrier_height_m=1.5,
+        design_id="cross_lattice",
+        weather_bundle=weather.load_offline_cache(),
+    )
+    storm_sim = physics.run_simulation(
+        lat=23.9680,
+        lon=53.3100,
+        corridor_bearing_deg=72.0,
+        corridor_length_m=5000.0,
+        barrier_height_m=1.5,
+        design_id="cross_lattice",
+        weather_bundle=shamal,
+    )
+    assert storm_sim["weather_meta"]["active_saltation_hours"] == 24
+    assert storm_sim["weather_meta"]["daily_unmitigated_flux_kg_m"] > (
+        calm_sim["weather_meta"]["daily_unmitigated_flux_kg_m"] * 5.0
+    )
+
+
+@pytest.mark.asyncio
+async def test_offline_fallback_on_network_failure() -> None:
+    def failing_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("Simulated offline desert deployment", request=request)
+
+    transport = httpx.MockTransport(failing_handler)
+    async with httpx.AsyncClient(transport=transport) as mock_client:
+        result = await weather.fetch_weather(
+            lat=23.1285,
+            lon=53.7850,
+            shamal_override=False,
+            client=mock_client,
+        )
+
+    assert result["source"] == "offline_cache"
+    assert result["is_live"] is False
+    assert len(result["hourly"]) == 24
+
+
+def test_fastapi_endpoints() -> None:
+    client = TestClient(main.app)
+
+    health_resp = client.get("/api/health")
+    assert health_resp.status_code == 200
+    assert health_resp.json()["status"] == "ok"
+
+    presets_resp = client.get("/api/presets")
+    assert presets_resp.status_code == 200
+    data = presets_resp.json()
+    assert len(data["scenarios"]) == 4
+    assert len(data["designs"]) == 4
+
+    sim_resp = client.post(
+        "/api/simulate",
+        json={
+            "lat": 23.9680,
+            "lon": 53.3100,
+            "corridor_bearing_deg": 72.0,
+            "corridor_length_m": 5000.0,
+            "barrier_height_m": 1.5,
+            "design_id": "cross_lattice",
+            "shamal_override": True,
+            "ma_hawa_enabled": True,
+            "scenario_id": "etihad_rail",
+        },
+    )
+    assert sim_resp.status_code == 200
+    sim = sim_resp.json()
+    assert len(sim["downwind_profile"]) == 51
+    assert sim["downwind_profile"][0]["x_h"] == -5.0
+    assert sim["downwind_profile"][-1]["x_h"] == 20.0
+    assert len(sim["hourly_forecast"]) == 24
+    assert sim["ma_hawa"]["liters_per_day"] > 0.0
+    assert sim["kpis"]["palm_waste_tonnes"] > 0.0
+    assert sim["bom_spec"]["recommended_post_spacing_m"] == 2.0
