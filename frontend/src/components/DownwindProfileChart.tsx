@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import type { BarrierDesignPreset, SimulationResponse } from "../types/simulation";
+import { SandTooltip } from "./SandTooltip";
 
 interface DownwindProfileChartProps {
   simulation: SimulationResponse | null;
@@ -148,7 +149,15 @@ export const DownwindProfileChart: React.FC<DownwindProfileChartProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2.5 px-4 pt-3.5 pb-2.5">
         <div>
           <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
-            Downwind aerodynamic wake (−5H to +20H)
+            <SandTooltip
+              title="Downwind Aerodynamic Wake (−5H to +20H)"
+              content="Side-view slice of wind speed from 5 fence-heights upwind (−5H) to 20 fence-heights downwind (+20H). A wider, smoother dip in the green curve means longer-distance sand protection."
+              underline
+            >
+              <span data-testid="chart-title-wake">
+                Downwind aerodynamic wake (−5H to +20H)
+              </span>
+            </SandTooltip>
           </h2>
           <p className="mt-0.5 text-[11px] text-[#94A3B8]">
             {compareAll
@@ -234,9 +243,18 @@ export const DownwindProfileChart: React.FC<DownwindProfileChartProps> = ({
             );
           })}
         </div>
-        <span className="text-[10px] text-[#64748B] tabular-mono">
-          0H barrier · u/u₀ ≤ 0.725 shelter
-        </span>
+        <SandTooltip
+          title="Shelter Criterion (u/u₀ ≤ 0.725)"
+          content="Safe shelter limit: when wind slows to 72.5% or less of open-desert speed, its cubic sand-carrying power drops by over 62%, allowing blowing grains to settle harmlessly before reaching the corridor."
+          underline
+        >
+          <span
+            className="text-[10px] text-[#64748B] tabular-mono"
+            data-testid="shelter-limit-label"
+          >
+            0H barrier · u/u₀ ≤ 0.725 shelter
+          </span>
+        </SandTooltip>
       </div>
 
       {/* Chart Canvas */}

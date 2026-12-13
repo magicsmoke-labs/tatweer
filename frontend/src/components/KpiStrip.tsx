@@ -1,5 +1,6 @@
 import React from "react";
 import type { SimulationResponse } from "../types/simulation";
+import { SandTooltip } from "./SandTooltip";
 
 interface KpiStripProps {
   simulation: SimulationResponse | null;
@@ -17,7 +18,14 @@ export const KpiStrip: React.FC<KpiStripProps> = ({ simulation }) => {
       {/* KPI 1: Sand blocked */}
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
-          Sand blocked
+          <SandTooltip
+            title="Annual Sand Blocked"
+            content="Tonnes of wind-blown desert sand intercepted each year before it can foul rail tracks, bury highway lanes, or encroach on date farms."
+            preferredSide="bottom"
+            underline
+          >
+            <span data-testid="kpi-label-sand-blocked">Sand blocked</span>
+          </SandTooltip>
         </div>
         <div
           className="mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
@@ -45,7 +53,14 @@ export const KpiStrip: React.FC<KpiStripProps> = ({ simulation }) => {
       {/* KPI 2: Palm waste repurposed */}
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
-          Palm waste repurposed
+          <SandTooltip
+            title="Palm Waste Repurposed"
+            content="Tonnes of dry pruned Al Dhafra date-palm fronds upcycled into protective lattice panels instead of being burned or landfilled."
+            preferredSide="bottom"
+            underline
+          >
+            <span>Palm waste repurposed</span>
+          </SandTooltip>
         </div>
         <div
           className="mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
@@ -65,7 +80,13 @@ export const KpiStrip: React.FC<KpiStripProps> = ({ simulation }) => {
       {/* KPI 3: Clearing cost & CO2 saved */}
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
-          Clearing cost &amp; CO₂ saved
+          <SandTooltip
+            title="Clearing Cost & CO₂ Saved"
+            content="Estimated annual savings in bulldozer/haulage sand-clearing maintenance (AED) plus diesel and agricultural frond-burning emissions avoided (kg CO₂)."
+            underline
+          >
+            <span>Clearing cost &amp; CO₂ saved</span>
+          </SandTooltip>
         </div>
         <div
           className="mt-2 flex items-baseline gap-1.5 text-[24px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
@@ -86,7 +107,15 @@ export const KpiStrip: React.FC<KpiStripProps> = ({ simulation }) => {
       {/* KPI 4: Leeward sheltered zone */}
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
-          Leeward sheltered zone
+          <SandTooltip
+            title="Leeward Sheltered Zone"
+            content="Meters of calm, protected ground stretching downwind behind the fence where wind slows enough for blowing sand to settle and native shrubs to root."
+            underline
+          >
+            <span data-testid="kpi-label-sheltered-zone">
+              Leeward sheltered zone
+            </span>
+          </SandTooltip>
         </div>
         <div
           className={`mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight tabular-mono ${

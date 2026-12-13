@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import type { HourlyForecastPoint, SimulationResponse } from "../types/simulation";
+import { SandTooltip } from "./SandTooltip";
 
 interface HourlyForecastChartProps {
   simulation: SimulationResponse | null;
@@ -116,7 +117,15 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2.5 px-4 pt-3.5 pb-2.5">
         <div>
           <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
-            24-hour sand flux &amp; wind forecast
+            <SandTooltip
+              title="24-Hour Sand Flux & Wind Forecast"
+              content="Hour-by-hour forecast of blowing sand. Desert sand stays put until wind exceeds ~6 m/s (the humidity-adjusted Bagnold threshold)—amber bars highlight hours when active sand drift occurs."
+              underline
+            >
+              <span data-testid="chart-title-forecast">
+                24-hour sand flux &amp; wind forecast
+              </span>
+            </SandTooltip>
           </h2>
           <p className="mt-0.5 text-[11px] text-[#94A3B8]">
             Bagnold cubic saltation (u − uₜ)³ · Amber bars indicate threshold exceedance
@@ -136,16 +145,21 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
               {meta ? `${meta.mean_threshold_ut_ms.toFixed(2)}` : "—"}
             </span>
           </div>
-          <div
-            className={`rounded border px-2 py-0.5 font-medium ${
-              (meta?.active_saltation_hours ?? 0) > 0
-                ? "border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]"
-                : "border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]"
-            }`}
-            data-testid="active-saltation-hours"
+          <SandTooltip
+            title="Saltation Exceedance Hours"
+            content="How many hours in the next 24 hours have wind fast enough to lift and blow sand grains across the corridor."
           >
-            {meta ? `${meta.active_saltation_hours}/24h` : "—"} exceedance
-          </div>
+            <div
+              className={`cursor-help rounded border px-2 py-0.5 font-medium ${
+                (meta?.active_saltation_hours ?? 0) > 0
+                  ? "border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]"
+                  : "border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]"
+              }`}
+              data-testid="active-saltation-hours"
+            >
+              {meta ? `${meta.active_saltation_hours}/24h` : "—"} exceedance
+            </div>
+          </SandTooltip>
         </div>
       </div>
 

@@ -423,50 +423,89 @@ export const AlDhafraMap: React.FC<AlDhafraMapProps> = ({
         data-testid="al-dhafra-map"
       />
 
-      {/* Top-Left Floating Tactical Site Brief HUD */}
-      <div className="pointer-events-none absolute left-3.5 top-3.5 max-w-[360px] rounded-md border border-white/[0.08] bg-[#11141B]/90 px-3.5 py-2.5 backdrop-blur-md shadow-hud-float">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="truncate text-[13px] font-semibold text-[#F3F4F6]">
-            {activeScenario ? activeScenario.name : "Custom Al Dhafra Corridor"}
-          </h2>
-          <span className="shrink-0 rounded border border-[#10B981]/35 bg-[#10B981]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#10B981] tabular-mono">
-            {activeScenario ? activeScenario.category : "Pin Drop"}
-          </span>
+      {/* Top-Left Floating Tactical Site Brief HUD + Repositioned Zoom/Recenter Controls */}
+      <div className="pointer-events-none absolute left-3.5 top-3.5 flex flex-col items-start gap-2">
+        <div className="max-w-[360px] rounded-md border border-white/[0.08] bg-[#11141B]/90 px-3.5 py-2.5 backdrop-blur-md shadow-hud-float">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="truncate text-[13px] font-semibold text-[#F3F4F6]">
+              {activeScenario ? activeScenario.name : "Custom Al Dhafra Corridor"}
+            </h2>
+            <span className="shrink-0 rounded border border-[#10B981]/35 bg-[#10B981]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#10B981] tabular-mono">
+              {activeScenario ? activeScenario.category : "Pin Drop"}
+            </span>
+          </div>
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[#CBD5E1] tabular-mono">
+            <span>{lat.toFixed(4)}°N</span>
+            <span className="text-[#475569]">·</span>
+            <span>{lon.toFixed(4)}°E</span>
+            <span className="text-[#475569]">·</span>
+            <span className="text-[#10B981]">
+              BRG {String(Math.round(corridorBearingDeg)).padStart(3, "0")}°
+            </span>
+          </div>
+
+          <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[#94A3B8]">
+            {activeScenario
+              ? activeScenario.citation
+              : "Click anywhere in Al Dhafra to reposition the protection corridor and evaluate local windblown drift."}
+          </p>
+
+          <div className="mt-2 flex items-center gap-3 border-t border-white/[0.06] pt-1.5 text-[10px] text-[#94A3B8]">
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-3 rounded-full bg-[#10B981]" />
+              Barrier axis
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2 w-2 rounded-[2px] border border-[#10B981]/60 bg-[#10B981]/20" />
+              Leeward shelter
+            </span>
+            <span className="ml-auto text-[#64748B]">Click map to relocate</span>
+          </div>
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[#CBD5E1] tabular-mono">
-          <span>{lat.toFixed(4)}°N</span>
-          <span className="text-[#475569]">·</span>
-          <span>{lon.toFixed(4)}°E</span>
-          <span className="text-[#475569]">·</span>
-          <span className="text-[#10B981]">
-            BRG {String(Math.round(corridorBearingDeg)).padStart(3, "0")}°
-          </span>
-        </div>
-
-        <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[#94A3B8]">
-          {activeScenario
-            ? activeScenario.citation
-            : "Click anywhere in Al Dhafra to reposition the protection corridor and evaluate local windblown drift."}
-        </p>
-
-        <div className="mt-2 flex items-center gap-3 border-t border-white/[0.06] pt-1.5 text-[10px] text-[#94A3B8]">
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-3 rounded-full bg-[#10B981]" />
-            Barrier axis
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2 w-2 rounded-[2px] border border-[#10B981]/60 bg-[#10B981]/20" />
-            Leeward shelter
-          </span>
-          <span className="ml-auto text-[#64748B]">Click map to relocate</span>
+        {/* Tactical Map Zoom / Recenter Controls cleanly positioned below Corridor Card */}
+        <div
+          className="pointer-events-auto flex items-center overflow-hidden rounded-md border border-white/[0.08] bg-[#11141B]/90 backdrop-blur-md shadow-hud-float"
+          data-testid="map-zoom-controls"
+        >
+          <button
+            type="button"
+            onClick={() => handleZoom(1)}
+            aria-label="Zoom in"
+            title="Zoom in"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center text-[13px] font-medium text-[#CBD5E1] transition-colors hover:bg-[#181C26] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={() => handleZoom(-1)}
+            aria-label="Zoom out"
+            title="Zoom out"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center border-l border-white/[0.07] text-[13px] font-medium text-[#CBD5E1] transition-colors hover:bg-[#181C26] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            onClick={handleRecenter}
+            aria-label="Recenter on active corridor"
+            title="Recenter on corridor"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center border-l border-white/[0.07] text-[#94A3B8] transition-colors hover:bg-[#181C26] hover:text-[#10B981] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]"
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="4.5" stroke="currentColor" strokeWidth="1.4" />
+              <circle cx="8" cy="8" r="1.3" fill="currentColor" />
+            </svg>
+          </button>
         </div>
       </div>
 
-      {/* Top-Right Wind Vector Compass + Camera Controls */}
-      <div className="absolute right-3.5 top-3.5 flex flex-col items-end gap-2">
+      {/* Top-Right Wind Vector Compass HUD (unobstructed) */}
+      <div className="pointer-events-none absolute right-3.5 top-3.5">
         <div
-          className="pointer-events-none flex items-center gap-3 rounded-md border border-white/[0.08] bg-[#11141B]/90 px-3 py-2 backdrop-blur-md shadow-hud-float"
+          className="flex items-center gap-3 rounded-md border border-white/[0.08] bg-[#11141B]/90 px-3 py-2 backdrop-blur-md shadow-hud-float"
           data-testid="wind-bearing-hud"
         >
           <svg
@@ -540,38 +579,6 @@ export const AlDhafraMap: React.FC<AlDhafraMapProps> = ({
                 : ""}
             </div>
           </div>
-        </div>
-
-        {/* Tactical Map Zoom / Recenter Controls */}
-        <div className="flex flex-col overflow-hidden rounded-md border border-white/[0.08] bg-[#11141B]/90 backdrop-blur-md shadow-hud-float">
-          <button
-            type="button"
-            onClick={() => handleZoom(1)}
-            aria-label="Zoom in"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center text-[13px] font-medium text-[#CBD5E1] transition-colors hover:bg-[#181C26] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            onClick={() => handleZoom(-1)}
-            aria-label="Zoom out"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center border-t border-white/[0.07] text-[13px] font-medium text-[#CBD5E1] transition-colors hover:bg-[#181C26] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            onClick={handleRecenter}
-            aria-label="Recenter on active corridor"
-            title="Recenter on corridor"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center border-t border-white/[0.07] text-[#94A3B8] transition-colors hover:bg-[#181C26] hover:text-[#10B981] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981]"
-          >
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="8" cy="8" r="4.5" stroke="currentColor" strokeWidth="1.4" />
-              <circle cx="8" cy="8" r="1.3" fill="currentColor" />
-            </svg>
-          </button>
         </div>
       </div>
     </div>

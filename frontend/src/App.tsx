@@ -6,6 +6,11 @@ import { HeaderBar } from "./components/HeaderBar";
 import { HourlyForecastChart } from "./components/HourlyForecastChart";
 import { KpiStrip } from "./components/KpiStrip";
 import {
+  isTutorialHiddenByCookie,
+  OnboardingModal,
+} from "./components/OnboardingModal";
+import { SandTooltip } from "./components/SandTooltip";
+import {
   exportSiteSpecCsv,
   exportSiteSpecJson,
   fetchPresets,
@@ -38,6 +43,9 @@ export const App: React.FC = () => {
   const [simulation, setSimulation] = useState<SimulationResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(
+    () => !isTutorialHiddenByCookie()
+  );
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -153,6 +161,12 @@ export const App: React.FC = () => {
         loading={loading}
         onExportCsv={() => simulation && exportSiteSpecCsv(simulation, siteLabel)}
         onExportJson={() => simulation && exportSiteSpecJson(simulation, siteLabel)}
+        onOpenGuide={() => setShowOnboarding(true)}
+      />
+
+      <OnboardingModal
+        open={showOnboarding}
+        onClose={() => setShowOnboarding(false)}
       />
 
       {error && (
@@ -224,7 +238,13 @@ export const App: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
                 <div>
                   <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
-                    Ma Hawa AWG bio-stabilization &amp; site spec
+                    <SandTooltip
+                      title="Ma Hawa AWG Bio-Stabilization"
+                      content="Phase-2 living desert shield: once the palm-frond lattice calms the wind, Ma Hawa solar atmospheric water generators drip-irrigate native Ghaf, Arta, and Rimth shrubs until deep roots lock the sand permanently."
+                      underline
+                    >
+                      <span>Ma Hawa AWG bio-stabilization &amp; site spec</span>
+                    </SandTooltip>
                   </h2>
                   <p className="mt-0.5 text-[11px] text-[#94A3B8]">
                     Permanent root lock using native Ghaf, Arta &amp; Rimth shrubs

@@ -63,7 +63,7 @@ input[type="range"].hud-slider::-moz-range-thumb {
   transition: transform 120ms ease, background-color 120ms ease;
 }
 
-/* Remove MapLibre default watermarks & attribution chrome */
+/* Remove MapLibre default watermarks & top-right chrome overlap */
 .maplibregl-ctrl-logo,
 .maplibregl-ctrl-attrib {
   display: none !important;
@@ -88,11 +88,137 @@ input[type="range"].hud-slider::-moz-range-thumb {
   background: #2C3547;
 }
 
+/* Minimalist Sand-Spirit Mascot subtle float & drifting grain animations */
+@keyframes sandMascotFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes sandGrainDrift {
+  0% {
+    transform: translateX(-3px);
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(6px);
+    opacity: 0.15;
+  }
+}
+
+.sand-mascot-float {
+  animation: sandMascotFloat 4.2s ease-in-out infinite;
+}
+
+.sand-grain-drift {
+  animation: sandGrainDrift 2.6s ease-in-out infinite;
+}
+
+.sand-grain-drift-delayed {
+  animation: sandGrainDrift 3.1s ease-in-out 0.65s infinite;
+}
+
+/* Wind-Swept "Sand Blow-Away" Progressive Left-to-Right Tooltip Reveal */
+@keyframes sandTooltipShellIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+@keyframes sandWindReveal {
+  0% {
+    -webkit-mask-position: 100% 0%;
+    mask-position: 100% 0%;
+  }
+  100% {
+    -webkit-mask-position: 0% 0%;
+    mask-position: 0% 0%;
+  }
+}
+
+@keyframes sandGustSweep {
+  0% {
+    transform: translateX(-18%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateX(620%);
+    opacity: 0;
+  }
+}
+
+.sand-tooltip-shell {
+  animation: sandTooltipShellIn 130ms ease-out forwards;
+}
+
+.sand-reveal-text {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000000 0%,
+    #000000 46%,
+    rgba(0, 0, 0, 0.28) 51%,
+    transparent 56%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000000 0%,
+    #000000 46%,
+    rgba(0, 0, 0, 0.28) 51%,
+    transparent 56%
+  );
+  -webkit-mask-size: 230% 100%;
+  mask-size: 230% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 100% 0%;
+  mask-position: 100% 0%;
+  animation: sandWindReveal 370ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sand-gust-front {
+  background: linear-gradient(
+    90deg,
+    rgba(245, 158, 11, 0) 0%,
+    rgba(245, 158, 11, 0.24) 45%,
+    rgba(251, 191, 36, 0.14) 70%,
+    rgba(245, 158, 11, 0) 100%
+  );
+  animation: sandGustSweep 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+
+  .sand-reveal-text {
+    -webkit-mask-image: none;
+    mask-image: none;
+    animation: none;
+  }
+
+  .sand-gust-front {
+    display: none;
   }
 }
