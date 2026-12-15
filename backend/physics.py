@@ -435,3 +435,155 @@ def run_simulation(
         "downwind_profile": downwind_profile,
         "hourly_forecast": hourly_results,
     }
+
+
+RISK_RANK: dict[str, int] = {
+    "LOW": 0,
+    "MODERATE": 1,
+    "HIGH": 2,
+    "CRITICAL": 3,
+}
+
+# Subtle spatial exposure offsets during simulated Shamal storms so Al Dhafra corridors
+# reflect realistic coastal vs. inland basin wind gradients
+SHAMAL_CORRIDOR_WIND_OFFSET_MS: dict[str, float] = {
+    "al_mirfa_coastal": 0.6,
+    "etihad_rail": 0.2,
+    "e45_highway": 0.0,
+    "liwa_oasis": -0.4,
+}
+
+
+def classify_flux_risk(
+    wind_speed_ms: float,
+    threshold_ut_ms: float,
+    perp_flux_kg_m_h: float,
+) -> str:
+    """Classify hourly corridor sand-drift risk into LOW | MODERATE | HIGH | CRITICAL."""
+    if perp_flux_kg_m_h >= 25.0 or (wind_speed_ms >= 12.5 and perp_flux_kg_m_h >= 12.0):
+        return "CRITICAL"
+    if perp_flux_kg_m_h >= 5.0 or wind_speed_ms >= threshold_ut_ms + 3.0:
+        return "HIGH"
+    if wind_speed_ms > threshold_ut_ms:
+        return "MODERATE"
+    return "LOW"
+
+
+def evaluate_regional_status(
+    scenarios: list[dict[str, Any]],
+    weather_by_id: dict[str, dict[str, Any]],
+    shamal_override: bool = False,
+) -> dict[str, Any]:
+    """Evaluate all 4 Al Dhafra corridors across the 24-hour forecast window."""
+    corridors_out: list[dict[str, Any]] = []
+    hours_labels: list[str] = [f"{h:02d}:00" for h in range(24)]
+
+    regional_peak_wind = 0.0
+    active_threat_count = 0
+    any_critical = False
+    all_ut: list[float] = []
+    sin_sum = 0.0
+    cos_sum = 0.0
+    any_live = False
+    resolved_source = "shamal_override" if shamal_override else "offline_cache"
+
+    for scenario in scenarios:
+        cid = str(scenario["id"])
+        wb = weather_by_id[cid]
+        if wb.get("is_live"):
+            any_live = True
+            resolved_source = "live"
+
+        raw_hours = wb["hourly"]
+        hours_labels = [str(h["time_label"]) for h in raw_hours]
+        bearing = float(scenario["corridor_bearing_deg"])
+        shamal_offset = SHAMAL_CORRIDOR_WIND_OFFSET_MS.get(cid, 0.0) if shamal_override else 0.0
+
+        corridor_hourly: list[dict[str, Any]] = []
+        peak_flux = 0.0
+        peak_wind = 0.0
+        peak_risk = "LOW"
+
+        for h in raw_hours:
+            wind_speed = round(max(0.0, float(h["wind_speed_ms"]) + shamal_offset), 2)
+            wind_dir = round(float(h["wind_dir_deg"]) % 360.0, 1)
+            rh_pct = float(h["relative_humidity_pct"])
+            u_t = compute_threshold_velocity(rh_pct)
+            u_perp, incidence = compute_perpendicular_wind(wind_speed, wind_dir, bearing)
+            perp_flux = compute_hourly_sand_flux(wind_speed, u_t, incidence)
+            risk = classify_flux_risk(wind_speed, u_t, perp_flux)
+
+            all_ut.append(u_t)
+            sin_sum += math.sin(math.radians(wind_dir)) * max(0.1, wind_speed)
+            cos_sum += math.cos(math.radians(wind_dir)) * max(0.1, wind_speed)
+
+            if wind_speed > peak_wind:
+                peak_wind = wind_speed
+            if wind_speed > regional_peak_wind:
+                regional_peak_wind = wind_speed
+            if perp_flux > peak_flux:
+                peak_flux = perp_flux
+            if RISK_RANK[risk] > RISK_RANK[peak_risk]:
+                peak_risk = risk
+
+            corridor_hourly.append(
+                {
+                    "hour_index": int(h["hour_index"]),
+                    "time_label": str(h["time_label"]),
+                    "wind_speed_ms": wind_speed,
+                    "wind_dir_deg": wind_dir,
+                    "u_perp_ms": u_perp,
+                    "threshold_ut_ms": u_t,
+                    "perp_flux_kg_m_h": perp_flux,
+                    "risk_level": risk,
+                }
+            )
+
+        if RISK_RANK[peak_risk] >= RISK_RANK["MODERATE"]:
+            active_threat_count += 1
+        if peak_risk == "CRITICAL":
+            any_critical = True
+
+        corridors_out.append(
+            {
+                "id": cid,
+                "name": scenario["name"],
+                "short_name": scenario["short_name"],
+                "category": scenario["category"],
+                "lat": scenario["lat"],
+                "lon": scenario["lon"],
+                "corridor_bearing_deg": bearing,
+                "default_length_m": scenario["default_length_m"],
+                "default_height_m": scenario["default_height_m"],
+                "polyline": scenario["polyline"],
+                "peak_wind_ms": round(peak_wind, 2),
+                "peak_flux_kg_m_h": round(peak_flux, 3),
+                "peak_risk_level": peak_risk,
+                "hourly": corridor_hourly,
+            }
+        )
+
+    if shamal_override or regional_peak_wind >= 11.5 or any_critical:
+        sector_status = "SHAMAL ALERT"
+    elif active_threat_count >= 1:
+        sector_status = "ELEVATED"
+    else:
+        sector_status = "NOMINAL"
+
+    mean_ut = round(sum(all_ut) / len(all_ut), 2) if all_ut else DRY_THRESHOLD_VELOCITY_MS
+    prevailing_dir = round((math.degrees(math.atan2(sin_sum, cos_sum)) + 360.0) % 360.0, 1)
+
+    return {
+        "source": resolved_source,
+        "is_live": any_live and not shamal_override,
+        "shamal_override": shamal_override,
+        "hours": hours_labels,
+        "summary": {
+            "peak_wind_ms": round(regional_peak_wind, 2),
+            "active_threat_count": active_threat_count,
+            "sector_status": sector_status,
+            "mean_threshold_ut_ms": mean_ut,
+            "prevailing_wind_dir_deg": prevailing_dir,
+        },
+        "corridors": corridors_out,
+    }

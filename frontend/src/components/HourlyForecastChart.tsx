@@ -6,6 +6,7 @@ import {
   Cell,
   ComposedChart,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -16,6 +17,7 @@ import { SandTooltip } from "./SandTooltip";
 
 interface HourlyForecastChartProps {
   simulation: SimulationResponse | null;
+  selectedHour?: number;
 }
 
 interface ForecastTooltipProps {
@@ -86,6 +88,7 @@ const ForecastTooltip: React.FC<ForecastTooltipProps> = ({ active, payload }) =>
 
 export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
   simulation,
+  selectedHour,
 }) => {
   const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
   const toggleSeries = (key: string) => {
@@ -94,6 +97,8 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
 
   const hourly = simulation?.hourly_forecast ?? [];
   const meta = simulation?.weather_meta;
+  const activeTimeLabel =
+    selectedHour !== undefined ? hourly[selectedHour]?.time_label : undefined;
 
   const maxFlux = Math.max(
     1,
@@ -319,6 +324,15 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
                 strokeDasharray="4 3"
                 dot={false}
                 isAnimationActive={false}
+              />
+            )}
+            {activeTimeLabel && (
+              <ReferenceLine
+                yAxisId="flux"
+                x={activeTimeLabel}
+                stroke="#F3F4F6"
+                strokeDasharray="3 3"
+                strokeOpacity={0.55}
               />
             )}
             <Tooltip content={<ForecastTooltip />} />

@@ -1,5 +1,6 @@
 import type {
   PresetsResponse,
+  RegionalStatusResponse,
   SimulationRequest,
   SimulationResponse,
 } from "../types/simulation";
@@ -10,6 +11,20 @@ export async function fetchPresets(): Promise<PresetsResponse> {
   const response = await fetch(`${API_BASE}/api/presets`);
   if (!response.ok) {
     throw new Error(`Failed to load presets (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function fetchRegionalStatus(
+  shamalOverride: boolean,
+  signal?: AbortSignal
+): Promise<RegionalStatusResponse> {
+  const response = await fetch(
+    `${API_BASE}/api/regional-status?shamal_override=${shamalOverride ? "true" : "false"}`,
+    { signal }
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load regional status (${response.status})`);
   }
   return response.json();
 }

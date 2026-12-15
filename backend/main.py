@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import asyncio
+import time
+from typing import Any, Literal
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -55,6 +58,43 @@ async def get_presets() -> dict[str, object]:
         "scenarios": presets.SCENARIOS,
         "designs": presets.BARRIER_DESIGNS,
     }
+
+
+_REGIONAL_CACHE: dict[bool, tuple[float, dict[str, Any]]] = {}
+REGIONAL_CACHE_TTL_SEC = 180.0
+
+
+@app.get("/api/regional-status")
+async def get_regional_status(shamal_override: bool = False) -> dict[str, Any]:
+    now = time.monotonic()
+    cached = _REGIONAL_CACHE.get(shamal_override)
+    if cached is not None and (now - cached[0]) < REGIONAL_CACHE_TTL_SEC:
+        return cached[1]
+
+    async with httpx.AsyncClient(timeout=4.0) as client:
+        weather_results = await asyncio.gather(
+            *[
+                weather.fetch_weather(
+                    lat=float(scenario["lat"]),
+                    lon=float(scenario["lon"]),
+                    shamal_override=shamal_override,
+                    client=client,
+                )
+                for scenario in presets.SCENARIOS
+            ]
+        )
+
+    weather_by_id = {
+        str(scenario["id"]): result
+        for scenario, result in zip(presets.SCENARIOS, weather_results)
+    }
+    payload = physics.evaluate_regional_status(
+        scenarios=presets.SCENARIOS,
+        weather_by_id=weather_by_id,
+        shamal_override=shamal_override,
+    )
+    _REGIONAL_CACHE[shamal_override] = (now, payload)
+    return payload
 
 
 @app.post("/api/simulate")

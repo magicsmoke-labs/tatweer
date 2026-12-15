@@ -140,3 +140,49 @@ export interface SimulationResponse {
   downwind_profile: DownwindPoint[];
   hourly_forecast: HourlyForecastPoint[];
 }
+
+export type RiskLevel = "LOW" | "MODERATE" | "HIGH" | "CRITICAL";
+export type SectorStatus = "NOMINAL" | "ELEVATED" | "SHAMAL ALERT";
+
+export interface RegionalCorridorHour {
+  hour_index: number;
+  time_label: string;
+  wind_speed_ms: number;
+  wind_dir_deg: number;
+  u_perp_ms: number;
+  threshold_ut_ms: number;
+  perp_flux_kg_m_h: number;
+  risk_level: RiskLevel;
+}
+
+export interface RegionalCorridorStatus {
+  id: string;
+  name: string;
+  short_name: string;
+  category: string;
+  lat: number;
+  lon: number;
+  corridor_bearing_deg: number;
+  default_length_m: number;
+  default_height_m: number;
+  polyline: [number, number][];
+  peak_wind_ms: number;
+  peak_flux_kg_m_h: number;
+  peak_risk_level: RiskLevel;
+  hourly: RegionalCorridorHour[];
+}
+
+export interface RegionalStatusResponse {
+  source: "live" | "offline_cache" | "shamal_override";
+  is_live: boolean;
+  shamal_override: boolean;
+  hours: string[];
+  summary: {
+    peak_wind_ms: number;
+    active_threat_count: number;
+    sector_status: SectorStatus;
+    mean_threshold_ut_ms: number;
+    prevailing_wind_dir_deg: number;
+  };
+  corridors: RegionalCorridorStatus[];
+}

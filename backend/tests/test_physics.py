@@ -170,3 +170,30 @@ def test_fastapi_endpoints() -> None:
     assert sim["ma_hawa"]["liters_per_day"] > 0.0
     assert sim["kpis"]["palm_waste_tonnes"] > 0.0
     assert sim["bom_spec"]["recommended_post_spacing_m"] == 2.0
+
+
+def test_regional_status_endpoint_live_and_shamal() -> None:
+    main._REGIONAL_CACHE.clear()
+    client = TestClient(main.app)
+
+    live_resp = client.get("/api/regional-status?shamal_override=false")
+    assert live_resp.status_code == 200
+    live_data = live_resp.json()
+    assert live_data["shamal_override"] is False
+    assert len(live_data["corridors"]) == 4
+    assert live_data["summary"]["sector_status"] in {"NOMINAL", "ELEVATED", "SHAMAL ALERT"}
+    for corridor in live_data["corridors"]:
+        assert len(corridor["polyline"]) >= 2
+        assert len(corridor["hourly"]) == 24
+        assert corridor["peak_risk_level"] in {"LOW", "MODERATE", "HIGH", "CRITICAL"}
+
+    shamal_resp = client.get("/api/regional-status?shamal_override=true")
+    assert shamal_resp.status_code == 200
+    shamal_data = shamal_resp.json()
+    assert shamal_data["shamal_override"] is True
+    assert shamal_data["summary"]["sector_status"] == "SHAMAL ALERT"
+    assert shamal_data["summary"]["peak_wind_ms"] >= 15.0
+    assert shamal_data["summary"]["active_threat_count"] == 4
+    assert any(
+        c["peak_risk_level"] in {"HIGH", "CRITICAL"} for c in shamal_data["corridors"]
+    )

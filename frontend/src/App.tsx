@@ -1,31 +1,34 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AlDhafraMap } from "./components/AlDhafraMap";
-import { ControlPanel } from "./components/ControlPanel";
-import { DownwindProfileChart } from "./components/DownwindProfileChart";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlDhafraMap, type AlDhafraMapHandle } from "./components/AlDhafraMap";
 import { HeaderBar } from "./components/HeaderBar";
-import { HourlyForecastChart } from "./components/HourlyForecastChart";
-import { KpiStrip } from "./components/KpiStrip";
+import { MitigationDrawer } from "./components/MitigationDrawer";
 import {
   isTutorialHiddenByCookie,
   OnboardingModal,
 } from "./components/OnboardingModal";
-import { SandTooltip } from "./components/SandTooltip";
+import { ThreatFeed } from "./components/ThreatFeed";
+import { TimelineScrubber } from "./components/TimelineScrubber";
 import {
   exportSiteSpecCsv,
   exportSiteSpecJson,
   fetchPresets,
+  fetchRegionalStatus,
   simulateSite,
 } from "./services/api";
 import type {
   BarrierDesignId,
   BarrierDesignPreset,
+  RegionalStatusResponse,
   ScenarioPreset,
+  SectorStatus,
   SimulationResponse,
 } from "./types/simulation";
 
 export const App: React.FC = () => {
   const [scenarios, setScenarios] = useState<ScenarioPreset[]>([]);
   const [designs, setDesigns] = useState<BarrierDesignPreset[]>([]);
+  const [regionalStatus, setRegionalStatus] =
+    useState<RegionalStatusResponse | null>(null);
 
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(
     "etihad_rail"
@@ -38,7 +41,10 @@ export const App: React.FC = () => {
   const [designId, setDesignId] = useState<BarrierDesignId>("cross_lattice");
   const [shamalOverride, setShamalOverride] = useState<boolean>(false);
   const [maHawaEnabled, setMaHawaEnabled] = useState<boolean>(true);
-  const [flyTrigger, setFlyTrigger] = useState<number>(0);
+
+  const [selectedHour, setSelectedHour] = useState<number>(13);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
   const [simulation, setSimulation] = useState<SimulationResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -47,8 +53,10 @@ export const App: React.FC = () => {
     () => !isTutorialHiddenByCookie()
   );
 
-  const abortRef = useRef<AbortController | null>(null);
+  const mapHandleRef = useRef<AlDhafraMapHandle | null>(null);
+  const simAbortRef = useRef<AbortController | null>(null);
 
+  // Load presets once
   useEffect(() => {
     let active = true;
     fetchPresets()
@@ -68,13 +76,32 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  // Load regional 4-corridor 24h threat status whenever shamalOverride changes
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchRegionalStatus(shamalOverride, controller.signal)
+      .then((res) => {
+        setRegionalStatus(res);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load regional threat feed"
+        );
+      });
+    return () => controller.abort();
+  }, [shamalOverride]);
+
+  // Run detailed site simulation for Mitigation Drawer & active barrier
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (abortRef.current) {
-        abortRef.current.abort();
+      if (simAbortRef.current) {
+        simAbortRef.current.abort();
       }
       const controller = new AbortController();
-      abortRef.current = controller;
+      simAbortRef.current = controller;
 
       setLoading(true);
       simulateSite(
@@ -107,9 +134,7 @@ export const App: React.FC = () => {
         });
     }, 90);
 
-    return () => {
-      window.clearTimeout(timer);
-    };
+    return () => window.clearTimeout(timer);
   }, [
     lat,
     lon,
@@ -122,242 +147,207 @@ export const App: React.FC = () => {
     activeScenarioId,
   ]);
 
-  const handleSelectScenario = useCallback((scenario: ScenarioPreset) => {
-    setActiveScenarioId(scenario.id);
-    setLat(scenario.lat);
-    setLon(scenario.lon);
-    setCorridorBearingDeg(scenario.corridor_bearing_deg);
-    setCorridorLengthM(scenario.default_length_m);
-    setBarrierHeightM(scenario.default_height_m);
-    setDesignId(scenario.default_design);
-    setFlyTrigger((n) => n + 1);
-  }, []);
+  // 24h Timeline playback timer
+  useEffect(() => {
+    if (!isPlaying) return;
+    const id = window.setInterval(() => {
+      setSelectedHour((prev) => (prev + 1) % 24);
+    }, 850);
+    return () => window.clearInterval(id);
+  }, [isPlaying]);
+
+  const handleSelectCorridor = useCallback(
+    (corridorId: string) => {
+      const scenario = scenarios.find((s) => s.id === corridorId);
+      if (!scenario) return;
+      setActiveScenarioId(scenario.id);
+      setLat(scenario.lat);
+      setLon(scenario.lon);
+      setCorridorBearingDeg(scenario.corridor_bearing_deg);
+      setCorridorLengthM(scenario.default_length_m);
+      setBarrierHeightM(scenario.default_height_m);
+      setDesignId(scenario.default_design);
+      setDrawerOpen(true);
+      mapHandleRef.current?.flyToSite(
+        scenario.lat,
+        scenario.lon,
+        scenario.default_length_m
+      );
+    },
+    [scenarios]
+  );
 
   const handleSelectCustomLocation = useCallback(
     (newLat: number, newLon: number) => {
       setActiveScenarioId(null);
       setLat(newLat);
       setLon(newLon);
+      setDrawerOpen(true);
     },
     []
   );
 
   const activeScenario =
     scenarios.find((s) => s.id === activeScenarioId) ?? null;
-  const activeDesign = designs.find((d) => d.id === designId) ?? null;
   const siteLabel = activeScenario
     ? activeScenario.name
     : `Custom Al Dhafra (${lat.toFixed(4)}N, ${lon.toFixed(4)}E)`;
 
-  const windDirDeg = simulation?.weather_meta.prevailing_wind_dir_deg ?? 318;
-  const peakWindMs = simulation?.weather_meta.peak_wind_ms ?? 7.8;
-  const thresholdUtMs = simulation?.weather_meta.mean_threshold_ut_ms ?? 5.9;
+  // Derive live wind & sector status for the currently selected timeline hour
+  const hourTelemetry = useMemo(() => {
+    const corridors = regionalStatus?.corridors ?? [];
+    let peakWind = simulation?.hourly_forecast[selectedHour]?.wind_speed_ms ?? 6.0;
+    let windDir =
+      simulation?.hourly_forecast[selectedHour]?.wind_dir_deg ??
+      simulation?.weather_meta.prevailing_wind_dir_deg ??
+      318;
+    let thresholdUt =
+      simulation?.hourly_forecast[selectedHour]?.threshold_ut_ms ??
+      simulation?.weather_meta.mean_threshold_ut_ms ??
+      5.8;
+
+    let activeCount = 0;
+    let anyCritical = false;
+
+    if (corridors.length > 0) {
+      let maxRegional = 0;
+      for (const c of corridors) {
+        const rec = c.hourly[selectedHour] ?? c.hourly[0];
+        if (!rec) continue;
+        if (rec.wind_speed_ms > maxRegional) maxRegional = rec.wind_speed_ms;
+        if (rec.risk_level !== "LOW") activeCount += 1;
+        if (rec.risk_level === "CRITICAL") anyCritical = true;
+      }
+      if (maxRegional > 0) peakWind = maxRegional;
+
+      const activeCorridor = corridors.find((c) => c.id === activeScenarioId);
+      const activeHourRec =
+        activeCorridor?.hourly[selectedHour] ??
+        corridors[0]?.hourly[selectedHour];
+      if (activeHourRec) {
+        windDir = activeHourRec.wind_dir_deg;
+        thresholdUt = activeHourRec.threshold_ut_ms;
+      }
+    }
+
+    let sectorStatus: SectorStatus = "NOMINAL";
+    if (shamalOverride || peakWind >= 11.5 || anyCritical) {
+      sectorStatus = "SHAMAL ALERT";
+    } else if (activeCount >= 1) {
+      sectorStatus = "ELEVATED";
+    }
+
+    const activeSiteWind =
+      simulation?.hourly_forecast[selectedHour]?.wind_speed_ms ?? peakWind;
+
+    return {
+      peakRegionalWindMs: peakWind,
+      activeSiteWindMs: activeSiteWind,
+      windDirDeg: windDir,
+      thresholdUtMs: thresholdUt,
+      sectorStatus,
+    };
+  }, [regionalStatus, simulation, selectedHour, activeScenarioId, shamalOverride]);
+
   const shelteredZoneM = simulation?.kpis.sheltered_zone_m ?? 22.0;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#08090C] text-[#F3F4F6] lg:h-screen lg:overflow-hidden">
+    <div className="relative h-screen w-screen overflow-hidden bg-[#08090C] text-[#F3F4F6]">
+      {/* Top 48px Command Ticker */}
       <HeaderBar
         simulation={simulation}
         loading={loading}
+        sectorStatus={hourTelemetry.sectorStatus}
+        peakRegionalWindMs={hourTelemetry.peakRegionalWindMs}
+        shamalOverride={shamalOverride}
+        onToggleShamal={setShamalOverride}
         onExportCsv={() => simulation && exportSiteSpecCsv(simulation, siteLabel)}
         onExportJson={() => simulation && exportSiteSpecJson(simulation, siteLabel)}
         onOpenGuide={() => setShowOnboarding(true)}
       />
 
-      <OnboardingModal
-        open={showOnboarding}
-        onClose={() => setShowOnboarding(false)}
-      />
-
       {error && (
-        <div className="shrink-0 border-b border-[#F59E0B]/40 bg-[#F59E0B]/10 px-4 py-1.5 text-[12px] text-[#F59E0B]">
+        <div className="fixed inset-x-0 top-12 z-30 border-b border-[#F59E0B]/40 bg-[#F59E0B]/15 px-4 py-1 text-[11.5px] text-[#F59E0B] backdrop-blur-md">
           Telemetry fault: {error}
         </div>
       )}
 
-      {/* Map-First Full-Viewport Split Workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[58%_42%] xl:grid-cols-[60%_40%]">
-        {/* LEFT HERO STAGE: Full-height Al Dhafra GIS Map + Bottom Docked Control HUD */}
-        <section
-          aria-label="Al Dhafra Tactical GIS Viewport"
-          className="relative min-h-[580px] lg:h-full lg:min-h-0"
-        >
-          <AlDhafraMap
-            lat={lat}
-            lon={lon}
-            corridorBearingDeg={corridorBearingDeg}
-            corridorLengthM={corridorLengthM}
-            shelteredZoneM={shelteredZoneM}
-            windDirDeg={windDirDeg}
-            windSpeedMs={peakWindMs}
-            thresholdUtMs={thresholdUtMs}
-            meanTempC={simulation?.weather_meta.mean_temp_c}
-            meanRhPct={simulation?.weather_meta.mean_rh_pct}
-            activeScenario={activeScenario}
-            flyTrigger={flyTrigger}
-            onSelectLocation={handleSelectCustomLocation}
-          />
+      {/* Full-Viewport 100vw × 100vh Tactical GIS Theater Canvas */}
+      <main className="h-full w-full pt-12">
+        <AlDhafraMap
+          ref={mapHandleRef}
+          lat={lat}
+          lon={lon}
+          corridorBearingDeg={corridorBearingDeg}
+          corridorLengthM={corridorLengthM}
+          shelteredZoneM={shelteredZoneM}
+          designId={designId}
+          windDirDeg={hourTelemetry.windDirDeg}
+          windSpeedMs={hourTelemetry.activeSiteWindMs}
+          thresholdUtMs={hourTelemetry.thresholdUtMs}
+          meanTempC={simulation?.weather_meta.mean_temp_c}
+          meanRhPct={simulation?.weather_meta.mean_rh_pct}
+          drawerOpen={drawerOpen}
+          regionalCorridors={regionalStatus?.corridors ?? []}
+          selectedHour={selectedHour}
+          onSelectLocation={handleSelectCustomLocation}
+          onSelectCorridor={handleSelectCorridor}
+        />
+      </main>
 
-          {/* Bottom Docked Scenario & Barrier Control Bar */}
-          <div className="pointer-events-none absolute inset-x-3.5 bottom-3.5 z-10">
-            <ControlPanel
-              scenarios={scenarios}
-              designs={designs}
-              activeScenarioId={activeScenarioId}
-              corridorBearingDeg={corridorBearingDeg}
-              corridorLengthM={corridorLengthM}
-              barrierHeightM={barrierHeightM}
-              designId={designId}
-              shamalOverride={shamalOverride}
-              maHawaEnabled={maHawaEnabled}
-              onSelectScenario={handleSelectScenario}
-              onToggleShamal={setShamalOverride}
-              onSelectDesign={setDesignId}
-              onChangeCorridorLength={setCorridorLengthM}
-              onChangeBarrierHeight={setBarrierHeightM}
-              onChangeBearing={setCorridorBearingDeg}
-              onToggleMaHawa={setMaHawaEnabled}
-            />
-          </div>
-        </section>
+      {/* Left Floating Active Threat Feed + Map Camera Controls */}
+      <ThreatFeed
+        corridors={regionalStatus?.corridors ?? []}
+        selectedHour={selectedHour}
+        activeScenarioId={activeScenarioId}
+        onSelectCorridor={handleSelectCorridor}
+        onZoomIn={() => mapHandleRef.current?.zoomIn()}
+        onZoomOut={() => mapHandleRef.current?.zoomOut()}
+        onRecenter={() => mapHandleRef.current?.recenter()}
+        onOverview={() => mapHandleRef.current?.flyToOverview()}
+      />
 
-        {/* RIGHT DOCKED TELEMETRY RAIL (Generously Spaced & Scrollable) */}
-        <main className="telemetry-scroll flex flex-col gap-4 border-t border-[#1E2430] bg-[#08090C] p-4 lg:h-full lg:overflow-y-auto lg:border-l lg:border-t-0 lg:p-5">
-          <KpiStrip simulation={simulation} />
+      {/* Bottom Centered 24-Hour Forecast Timeline Scrubber */}
+      <TimelineScrubber
+        selectedHour={selectedHour}
+        isPlaying={isPlaying}
+        hours={regionalStatus?.hours ?? []}
+        corridors={regionalStatus?.corridors ?? []}
+        drawerOpen={drawerOpen}
+        onChangeHour={(h) => {
+          setIsPlaying(false);
+          setSelectedHour(h);
+        }}
+        onTogglePlay={() => setIsPlaying((p) => !p)}
+      />
 
-          <DownwindProfileChart
-            simulation={simulation}
-            activeDesign={activeDesign}
-          />
+      {/* Right Slide-Out Tactical Mitigation Drawer */}
+      <MitigationDrawer
+        open={drawerOpen}
+        onToggleOpen={() => setDrawerOpen((v) => !v)}
+        activeScenario={activeScenario}
+        designs={designs}
+        lat={lat}
+        lon={lon}
+        corridorBearingDeg={corridorBearingDeg}
+        corridorLengthM={corridorLengthM}
+        barrierHeightM={barrierHeightM}
+        designId={designId}
+        maHawaEnabled={maHawaEnabled}
+        selectedHour={selectedHour}
+        simulation={simulation}
+        onSelectDesign={setDesignId}
+        onChangeCorridorLength={setCorridorLengthM}
+        onChangeBarrierHeight={setBarrierHeightM}
+        onChangeBearing={setCorridorBearingDeg}
+        onToggleMaHawa={setMaHawaEnabled}
+      />
 
-          <HourlyForecastChart simulation={simulation} />
-
-          {/* Ma Hawa AWG Restoration & Site Bill of Materials */}
-          {simulation && (
-            <section className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
-                <div>
-                  <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
-                    <SandTooltip
-                      title="Ma Hawa AWG Bio-Stabilization"
-                      content="Phase-2 living desert shield: once the palm-frond lattice calms the wind, Ma Hawa solar atmospheric water generators drip-irrigate native Ghaf, Arta, and Rimth shrubs until deep roots lock the sand permanently."
-                      underline
-                    >
-                      <span>Ma Hawa AWG bio-stabilization &amp; site spec</span>
-                    </SandTooltip>
-                  </h2>
-                  <p className="mt-0.5 text-[11px] text-[#94A3B8]">
-                    Permanent root lock using native Ghaf, Arta &amp; Rimth shrubs
-                    irrigated from atmospheric water generation
-                  </p>
-                </div>
-                <span
-                  className={`rounded border px-2 py-0.5 text-[11px] font-medium tabular-mono ${
-                    maHawaEnabled
-                      ? "border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]"
-                      : "border-white/[0.08] bg-[#181C26] text-[#94A3B8]"
-                  }`}
-                >
-                  {maHawaEnabled
-                    ? `${simulation.ma_hawa.stabilization_months} mo root lock`
-                    : "AWG paused"}
-                </span>
-              </div>
-
-              {maHawaEnabled ? (
-                <div
-                  className="mt-3 grid grid-cols-3 gap-2.5"
-                  data-testid="ma-hawa-panel"
-                >
-                  <div className="rounded border border-white/[0.06] bg-[#181C26] px-3 py-2.5">
-                    <div className="text-[11px] text-[#94A3B8]">
-                      Freshwater demand
-                    </div>
-                    <div className="mt-1 text-[17px] font-semibold text-[#10B981] tabular-mono">
-                      {Math.round(
-                        simulation.ma_hawa.liters_per_day
-                      ).toLocaleString()}{" "}
-                      <span className="text-[11px] font-normal text-[#94A3B8]">
-                        L/day
-                      </span>
-                    </div>
-                  </div>
-                  <div className="rounded border border-white/[0.06] bg-[#181C26] px-3 py-2.5">
-                    <div className="text-[11px] text-[#94A3B8]">
-                      Native shrubs
-                    </div>
-                    <div className="mt-1 text-[17px] font-semibold text-[#F3F4F6] tabular-mono">
-                      {simulation.ma_hawa.native_shrubs_supported.toLocaleString()}
-                    </div>
-                    <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                      {simulation.ma_hawa.shrub_rows} rows ·{" "}
-                      {simulation.ma_hawa.drip_rate_l_per_shrub_day} L/d
-                    </div>
-                  </div>
-                  <div className="rounded border border-white/[0.06] bg-[#181C26] px-3 py-2.5">
-                    <div className="text-[11px] text-[#94A3B8]">
-                      Ma Hawa skids
-                    </div>
-                    <div className="mt-1 text-[17px] font-semibold text-[#F3F4F6] tabular-mono">
-                      {simulation.ma_hawa.recommended_awg_units}
-                    </div>
-                    <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                      × 1,000 L/day solar
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-3 flex items-center justify-between rounded border border-white/[0.06] bg-[#181C26]/70 px-3 py-2 text-[12px] text-[#94A3B8]">
-                  <span>
-                    Ma Hawa atmospheric water irrigation is disabled for this run.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setMaHawaEnabled(true)}
-                    className="cursor-pointer font-medium text-[#10B981] hover:underline"
-                  >
-                    Enable AWG
-                  </button>
-                </div>
-              )}
-
-              {/* Engineering Bill of Materials Strip */}
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-5">
-                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
-                  <div className="text-[10px] text-[#94A3B8]">Post spacing</div>
-                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                    {simulation.bom_spec.recommended_post_spacing_m.toFixed(1)} m
-                  </div>
-                </div>
-                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
-                  <div className="text-[10px] text-[#94A3B8]">Posts</div>
-                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                    {simulation.bom_spec.total_structural_posts.toLocaleString()}
-                  </div>
-                </div>
-                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
-                  <div className="text-[10px] text-[#94A3B8]">Panels</div>
-                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                    {simulation.bom_spec.lattice_panels_count.toLocaleString()}
-                  </div>
-                </div>
-                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
-                  <div className="text-[10px] text-[#94A3B8]">Frond bundles</div>
-                  <div className="mt-0.5 text-[13px] font-semibold text-[#F3F4F6] tabular-mono">
-                    {simulation.bom_spec.frond_bundles_count.toLocaleString()}
-                  </div>
-                </div>
-                <div className="rounded border border-white/[0.05] bg-[#0B0D13] px-2.5 py-2">
-                  <div className="text-[10px] text-[#94A3B8]">Service cycle</div>
-                  <div className="mt-0.5 text-[13px] font-semibold text-[#10B981] tabular-mono">
-                    {simulation.bom_spec.maintenance_interval_months} mo
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-        </main>
-      </div>
+      {/* Cookie-Persisted First-Visit Onboarding Guide */}
+      <OnboardingModal
+        open={showOnboarding}
+        onClose={() => setShowOnboarding(false)}
+      />
     </div>
   );
 };
