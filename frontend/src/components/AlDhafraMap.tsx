@@ -28,6 +28,7 @@ interface AlDhafraMapProps {
   meanTempC?: number;
   meanRhPct?: number;
   drawerOpen: boolean;
+  activeScenarioId: string | null;
   regionalCorridors: RegionalCorridorStatus[];
   selectedHour: number;
   onSelectLocation: (lat: number, lon: number) => void;
@@ -46,6 +47,13 @@ const DESIGN_SPEED_FACTOR: Record<BarrierDesignId, number> = {
   cross_lattice: 0.30,
   spaced_vertical: 0.58,
   control: 1.0,
+};
+
+const CORRIDOR_NODE_LABELS: Record<string, string> = {
+  etihad_rail: "ETIHAD RAIL",
+  liwa_oasis: "LIWA FARMS",
+  e45_highway: "E45 HWY",
+  al_mirfa_coastal: "AL MIRFA",
 };
 
 function ensureRtlPluginRegistered(): void {
@@ -166,6 +174,7 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       meanTempC,
       meanRhPct,
       drawerOpen,
+      activeScenarioId,
       regionalCorridors,
       selectedHour,
       onSelectLocation,
@@ -175,6 +184,9 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
   ) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<maplibregl.Map | null>(null);
+    const markersRef = useRef<
+      Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement }>
+    >(new Map());
     const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
     const readyRef = useRef<boolean>(false);
 
@@ -510,6 +522,8 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
 
       return () => {
         resizeObserver.disconnect();
+        markersRef.current.forEach(({ marker }) => marker.remove());
+        markersRef.current.clear();
         readyRef.current = false;
         map.remove();
         mapRef.current = null;
@@ -531,6 +545,64 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       updateRegionalMarkers(map);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [regionalCorridors, selectedHour]);
+
+    // Sync crisp monospace pill labels beside each of the 4 Al Dhafra corridor markers
+    useEffect(() => {
+      const map = mapInstance;
+      if (!map) return;
+
+      const activeIds = new Set(regionalCorridors.map((c) => c.id));
+      markersRef.current.forEach(({ marker }, id) => {
+        if (!activeIds.has(id)) {
+          marker.remove();
+          markersRef.current.delete(id);
+        }
+      });
+
+      const baseClass =
+        "tabular-mono text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-sm backdrop-blur-sm cursor-pointer whitespace-nowrap transition-colors border z-[8] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]";
+
+      for (const c of regionalCorridors) {
+        const hourRec = c.hourly[selectedHour] ?? c.hourly[0];
+        const isMobilizing = (hourRec?.risk_level ?? "LOW") !== "LOW";
+        const isSelected = activeScenarioId === c.id;
+        const labelText = CORRIDOR_NODE_LABELS[c.id] ?? c.short_name.toUpperCase();
+
+        const toneClass = isSelected
+          ? "border-[#10B981]/60 bg-[#0B0D12]/90 text-[#10B981]"
+          : isMobilizing
+            ? "border-[#F59E0B]/55 bg-[#0B0D12]/85 text-[#F59E0B]"
+            : "border-white/10 bg-[#0B0D12]/80 text-zinc-200 hover:border-white/25 hover:text-white";
+
+        const existing = markersRef.current.get(c.id);
+        if (existing) {
+          existing.el.textContent = labelText;
+          existing.el.className = `${baseClass} ${toneClass}`;
+          existing.marker.setLngLat([c.lon, c.lat]);
+        } else {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = labelText;
+          btn.className = `${baseClass} ${toneClass}`;
+          btn.dataset.testid = `map-node-label-${c.id}`;
+          btn.setAttribute("aria-label", `Focus ${c.name}`);
+          btn.addEventListener("click", (evt) => {
+            evt.stopPropagation();
+            clickCorridorRef.current(c.id);
+          });
+
+          const marker = new maplibregl.Marker({
+            element: btn,
+            anchor: "left",
+            offset: [12, 0],
+          })
+            .setLngLat([c.lon, c.lat])
+            .addTo(map);
+
+          markersRef.current.set(c.id, { marker, el: btn });
+        }
+      }
+    }, [mapInstance, regionalCorridors, selectedHour, activeScenarioId]);
 
     const isRiskWind = windSpeedMs >= thresholdUtMs;
     const windSignalColor = isRiskWind ? "#F59E0B" : "#10B981";

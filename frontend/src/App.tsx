@@ -288,6 +288,7 @@ export const App: React.FC = () => {
           meanTempC={simulation?.weather_meta.mean_temp_c}
           meanRhPct={simulation?.weather_meta.mean_rh_pct}
           drawerOpen={drawerOpen}
+          activeScenarioId={activeScenarioId}
           regionalCorridors={regionalStatus?.corridors ?? []}
           selectedHour={selectedHour}
           onSelectLocation={handleSelectCustomLocation}
