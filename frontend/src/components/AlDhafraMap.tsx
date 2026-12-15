@@ -185,7 +185,16 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<maplibregl.Map | null>(null);
     const markersRef = useRef<
-      Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement }>
+      Map<
+        string,
+        {
+          marker: maplibregl.Marker;
+          halo: HTMLSpanElement;
+          dot: HTMLSpanElement;
+          labelWrap: HTMLSpanElement;
+          labelText: HTMLSpanElement;
+        }
+      >
     >(new Map());
     const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
     const readyRef = useRef<boolean>(false);
@@ -315,37 +324,6 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       }
     };
 
-    const updateRegionalMarkers = (map: maplibregl.Map) => {
-      const src = map.getSource("regional-sectors") as
-        | maplibregl.GeoJSONSource
-        | undefined;
-      if (!src) return;
-
-      const features = regionalCorridors.map((c) => {
-        const hourRec = c.hourly[selectedHour] ?? c.hourly[0];
-        const risk = hourRec?.risk_level ?? "LOW";
-        const isAlert = risk !== "LOW";
-        return {
-          type: "Feature" as const,
-          properties: {
-            id: c.id,
-            short_name: c.short_name,
-            risk,
-            color: isAlert ? "#F59E0B" : "#10B981",
-          },
-          geometry: {
-            type: "Point" as const,
-            coordinates: [c.lon, c.lat],
-          },
-        };
-      });
-
-      src.setData({
-        type: "FeatureCollection",
-        features,
-      });
-    };
-
     useEffect(() => {
       if (!containerRef.current || mapRef.current) return;
 
@@ -365,36 +343,6 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       map.on("load", () => {
         readyRef.current = true;
         enhanceBasemapContrast(map);
-
-        // Regional 4-sector risk markers
-        map.addSource("regional-sectors", {
-          type: "geojson",
-          data: { type: "FeatureCollection", features: [] },
-        });
-        map.addLayer({
-          id: "regional-sectors-halo",
-          type: "circle",
-          source: "regional-sectors",
-          paint: {
-            "circle-radius": 16,
-            "circle-color": ["get", "color"],
-            "circle-opacity": 0.14,
-            "circle-stroke-color": ["get", "color"],
-            "circle-stroke-width": 1,
-            "circle-stroke-opacity": 0.45,
-          },
-        });
-        map.addLayer({
-          id: "regional-sectors-dot",
-          type: "circle",
-          source: "regional-sectors",
-          paint: {
-            "circle-radius": 5,
-            "circle-color": ["get", "color"],
-            "circle-stroke-color": "#08090C",
-            "circle-stroke-width": 1.5,
-          },
-        });
 
         // Active corridor leeward shelter polygon
         map.addSource("shelter-zone", {
@@ -489,21 +437,9 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
         });
 
         updateActiveOverlays(map);
-        updateRegionalMarkers(map);
       });
 
       map.on("click", (e) => {
-        // Check if user clicked one of the 4 regional corridor markers first
-        if (map.getLayer("regional-sectors-halo")) {
-          const hit = map.queryRenderedFeatures(e.point, {
-            layers: ["regional-sectors-dot", "regional-sectors-halo"],
-          });
-          const hitId = hit[0]?.properties?.id;
-          if (typeof hitId === "string") {
-            clickCorridorRef.current(hitId);
-            return;
-          }
-        }
         const clampedLat = Math.max(22.2, Math.min(26.0, e.lngLat.lat));
         const clampedLon = Math.max(51.2, Math.min(56.0, e.lngLat.lng));
         clickLocationRef.current(
@@ -539,14 +475,7 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeGeometry, lat, lon]);
 
-    useEffect(() => {
-      const map = mapRef.current;
-      if (!map || !readyRef.current) return;
-      updateRegionalMarkers(map);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [regionalCorridors, selectedHour]);
-
-    // Sync crisp monospace pill labels beside each of the 4 Al Dhafra corridor markers
+    // Unified pin + hover-only sand-reveal label locked to the exact same MapLibre Marker
     useEffect(() => {
       const map = mapInstance;
       if (!map) return;
@@ -559,47 +488,98 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
         }
       });
 
-      const baseClass =
-        "tabular-mono text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-sm backdrop-blur-sm cursor-pointer whitespace-nowrap transition-colors border z-[8] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]";
-
       for (const c of regionalCorridors) {
         const hourRec = c.hourly[selectedHour] ?? c.hourly[0];
+        const windSpeed = hourRec?.wind_speed_ms ?? 0;
         const isMobilizing = (hourRec?.risk_level ?? "LOW") !== "LOW";
         const isSelected = activeScenarioId === c.id;
-        const labelText = CORRIDOR_NODE_LABELS[c.id] ?? c.short_name.toUpperCase();
+        const shortTag = CORRIDOR_NODE_LABELS[c.id] ?? c.short_name.toUpperCase();
+        const labelString = `${shortTag} · ${windSpeed.toFixed(1)} m/s`;
 
-        const toneClass = isSelected
-          ? "border-[#10B981]/60 bg-[#0B0D12]/90 text-[#10B981]"
-          : isMobilizing
-            ? "border-[#F59E0B]/55 bg-[#0B0D12]/85 text-[#F59E0B]"
-            : "border-white/10 bg-[#0B0D12]/80 text-zinc-200 hover:border-white/25 hover:text-white";
+        const signalHex = isMobilizing ? "#F59E0B" : "#10B981";
+        const labelBorderClass = isMobilizing
+          ? "border-[#F59E0B]/50 text-[#F59E0B]"
+          : isSelected
+            ? "border-[#10B981]/55 text-[#10B981]"
+            : "border-white/15 text-[#F3F4F6]";
+
+        const labelBaseClass =
+          "map-pin-label pointer-events-none absolute left-full top-1/2 ml-2 -translate-y-1/2 overflow-hidden whitespace-nowrap rounded-sm border bg-[#11141B]/90 px-2 py-1 backdrop-blur-md shadow-hud-float opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100";
 
         const existing = markersRef.current.get(c.id);
         if (existing) {
-          existing.el.textContent = labelText;
-          existing.el.className = `${baseClass} ${toneClass}`;
+          existing.halo.style.borderColor = signalHex;
+          existing.halo.style.backgroundColor = isMobilizing
+            ? "rgba(245, 158, 11, 0.16)"
+            : "rgba(16, 185, 129, 0.16)";
+          existing.dot.style.backgroundColor = signalHex;
+          existing.labelWrap.className = `${labelBaseClass} ${labelBorderClass}`;
+          existing.labelText.textContent = labelString;
           existing.marker.setLngLat([c.lon, c.lat]);
         } else {
+          const rootEl = document.createElement("div");
+          rootEl.className = "map-pin-root";
+
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.textContent = labelText;
-          btn.className = `${baseClass} ${toneClass}`;
-          btn.dataset.testid = `map-node-label-${c.id}`;
-          btn.setAttribute("aria-label", `Focus ${c.name}`);
+          btn.className =
+            "group map-pin-marker relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]";
+          btn.dataset.testid = `map-node-${c.id}`;
+          btn.setAttribute("aria-label", `${c.name} (${windSpeed.toFixed(1)} m/s)`);
           btn.addEventListener("click", (evt) => {
             evt.stopPropagation();
             clickCorridorRef.current(c.id);
           });
 
+          const halo = document.createElement("span");
+          halo.className =
+            "absolute h-6 w-6 rounded-full border transition-transform duration-150 group-hover:scale-115";
+          halo.style.borderColor = signalHex;
+          halo.style.backgroundColor = isMobilizing
+            ? "rgba(245, 158, 11, 0.16)"
+            : "rgba(16, 185, 129, 0.16)";
+          halo.style.opacity = "0.75";
+
+          const dot = document.createElement("span");
+          dot.className =
+            "relative h-2.5 w-2.5 rounded-full border-[1.5px] border-[#08090C]";
+          dot.style.backgroundColor = signalHex;
+
+          const labelWrap = document.createElement("span");
+          labelWrap.className = `${labelBaseClass} ${labelBorderClass}`;
+          labelWrap.dataset.testid = `map-node-label-${c.id}`;
+
+          const gust = document.createElement("span");
+          gust.setAttribute("aria-hidden", "true");
+          gust.className =
+            "map-pin-gust pointer-events-none absolute inset-y-0 left-0 w-10";
+
+          const labelText = document.createElement("span");
+          labelText.className =
+            "map-pin-reveal relative z-10 block tabular-mono text-[10px] font-medium uppercase tracking-wider";
+          labelText.textContent = labelString;
+
+          labelWrap.appendChild(gust);
+          labelWrap.appendChild(labelText);
+          btn.appendChild(halo);
+          btn.appendChild(dot);
+          btn.appendChild(labelWrap);
+          rootEl.appendChild(btn);
+
           const marker = new maplibregl.Marker({
-            element: btn,
-            anchor: "left",
-            offset: [12, 0],
+            element: rootEl,
+            anchor: "center",
           })
             .setLngLat([c.lon, c.lat])
             .addTo(map);
 
-          markersRef.current.set(c.id, { marker, el: btn });
+          markersRef.current.set(c.id, {
+            marker,
+            halo,
+            dot,
+            labelWrap,
+            labelText,
+          });
         }
       }
     }, [mapInstance, regionalCorridors, selectedHour, activeScenarioId]);
