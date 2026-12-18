@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,21 @@ import httpx
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 OPEN_METEO_AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 OFFLINE_CACHE_PATH = Path(__file__).resolve().parent / "data" / "offline_cache.json"
+
+# 8 real Al Dhafra meteorological grid stations for spatial IDW wind field
+AL_DHAFRA_WIND_STATIONS: list[dict[str, Any]] = [
+    {"name": "Al Mirfa", "lat": 24.09, "lon": 53.49, "shamal_offset": 0.6, "dir_offset": -2.0},
+    {"name": "Al Ruwais", "lat": 24.11, "lon": 52.73, "shamal_offset": 0.5, "dir_offset": 2.0},
+    {"name": "Ghiyathi", "lat": 23.89, "lon": 52.81, "shamal_offset": 0.1, "dir_offset": 1.0},
+    {"name": "Madinat Zayed", "lat": 23.65, "lon": 53.70, "shamal_offset": 0.0, "dir_offset": -1.0},
+    {"name": "Habshan", "lat": 23.82, "lon": 53.63, "shamal_offset": 0.2, "dir_offset": 0.0},
+    {"name": "Liwa Oasis", "lat": 23.13, "lon": 53.77, "shamal_offset": -0.5, "dir_offset": 4.0},
+    {"name": "Asab", "lat": 23.43, "lon": 54.05, "shamal_offset": -0.3, "dir_offset": 3.0},
+    {"name": "Al Sila", "lat": 24.06, "lon": 51.77, "shamal_offset": 0.8, "dir_offset": -4.0},
+]
+
+_POINT_WEATHER_CACHE: dict[tuple[float, float, bool], tuple[float, dict[str, Any]]] = {}
+POINT_WEATHER_CACHE_TTL_SEC = 60.0
 
 # Deterministic 24h NW Shamal storm gust profile peaking at 15.0 m/s
 SHAMAL_WIND_SPEED_MS: list[float] = [
@@ -209,6 +225,13 @@ async def fetch_weather(
     if shamal_override:
         return build_shamal_override_profile()
 
+    cache_key = (round(lat, 2), round(lon, 2), shamal_override)
+    now = time.monotonic()
+    if client is None:
+        cached = _POINT_WEATHER_CACHE.get(cache_key)
+        if cached is not None and (now - cached[0]) < POINT_WEATHER_CACHE_TTL_SEC:
+            return cached[1]
+
     forecast_params = {
         "latitude": round(lat, 4),
         "longitude": round(lon, 4),
@@ -230,7 +253,7 @@ async def fetch_weather(
     }
 
     owns_client = client is None
-    http_client = client or httpx.AsyncClient(timeout=4.0)
+    http_client = client or httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.5))
     try:
         forecast_res, aq_res = await asyncio.gather(
             http_client.get(OPEN_METEO_URL, params=forecast_params),
@@ -254,15 +277,107 @@ async def fetch_weather(
                 dust_series = None
 
         hourly = _normalize_hourly_series(forecast_payload["hourly"], dust_series)
-        return {
+        bundle = {
             "source": "live",
             "data_source": "LIVE_OPEN_METEO",
             "is_live": True,
             "shamal_override": False,
             "hourly": hourly,
         }
+        if client is None:
+            _POINT_WEATHER_CACHE[cache_key] = (now, bundle)
+        return bundle
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
         return load_offline_cache()
+    finally:
+        if owns_client:
+            await http_client.aclose()
+
+
+def load_offline_wind_stations() -> list[dict[str, Any]]:
+    """Load fallback 8-station 24h wind arrays from offline_cache.json."""
+    raw = json.loads(OFFLINE_CACHE_PATH.read_text(encoding="utf-8"))
+    stations = raw.get("wind_stations")
+    if isinstance(stations, list) and len(stations) == len(AL_DHAFRA_WIND_STATIONS):
+        return stations
+    return [
+        {
+            "name": s["name"],
+            "lat": s["lat"],
+            "lon": s["lon"],
+            "wind_speed_ms": [5.0] * 24,
+            "wind_direction_deg": [315.0] * 24,
+        }
+        for s in AL_DHAFRA_WIND_STATIONS
+    ]
+
+
+async def fetch_wind_stations(
+    shamal_override: bool = False,
+    client: httpx.AsyncClient | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch 24h wind speed & direction for all 8 Al Dhafra stations in ONE batched request."""
+    if shamal_override:
+        return [
+            {
+                "name": st["name"],
+                "lat": st["lat"],
+                "lon": st["lon"],
+                "wind_speed_ms": [
+                    round(max(0.0, spd + float(st["shamal_offset"])), 2)
+                    for spd in SHAMAL_WIND_SPEED_MS
+                ],
+                "wind_direction_deg": [
+                    round((d + float(st["dir_offset"])) % 360.0, 1)
+                    for d in SHAMAL_WIND_DIR_DEG
+                ],
+            }
+            for st in AL_DHAFRA_WIND_STATIONS
+        ]
+
+    params = {
+        "latitude": ",".join(str(s["lat"]) for s in AL_DHAFRA_WIND_STATIONS),
+        "longitude": ",".join(str(s["lon"]) for s in AL_DHAFRA_WIND_STATIONS),
+        "hourly": "wind_speed_10m,wind_direction_10m",
+        "wind_speed_unit": "ms",
+        "timezone": "Asia/Dubai",
+        "forecast_days": 1,
+    }
+
+    owns_client = client is None
+    http_client = client or httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.5))
+    try:
+        response = await http_client.get(OPEN_METEO_URL, params=params)
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, list) or len(payload) != len(AL_DHAFRA_WIND_STATIONS):
+            return load_offline_wind_stations()
+
+        stations_out: list[dict[str, Any]] = []
+        for meta, item in zip(AL_DHAFRA_WIND_STATIONS, payload):
+            hourly = item.get("hourly", {})
+            raw_speeds = hourly.get("wind_speed_10m", [])
+            raw_dirs = hourly.get("wind_direction_10m", [])
+            if len(raw_speeds) < 24 or len(raw_dirs) < 24:
+                return load_offline_wind_stations()
+            stations_out.append(
+                {
+                    "name": meta["name"],
+                    "lat": meta["lat"],
+                    "lon": meta["lon"],
+                    "wind_speed_ms": [
+                        round(max(0.0, _safe_float(raw_speeds[h], 4.5)), 2)
+                        for h in range(24)
+                    ],
+                    "wind_direction_deg": [
+                        round(_safe_float(raw_dirs[h], 315.0) % 360.0, 1)
+                        for h in range(24)
+                    ],
+                }
+            )
+        return stations_out
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        return load_offline_wind_stations()
     finally:
         if owns_client:
             await http_client.aclose()

@@ -200,6 +200,46 @@ def test_regional_status_endpoint_live_and_shamal() -> None:
     assert live_data["data_source"] in {"LIVE_OPEN_METEO", "OFFLINE_CACHE"}
     assert shamal_data["data_source"] in {"LIVE_OPEN_METEO", "OFFLINE_CACHE"}
 
+    # Verify 8-station regional wind grid in both live and shamal modes
+    for payload in (live_data, shamal_data):
+        stations = payload["wind_stations"]
+        assert len(stations) == 8
+        for st in stations:
+            assert st["name"]
+            assert 22.5 <= st["lat"] <= 24.5
+            assert 51.0 <= st["lon"] <= 55.0
+            assert len(st["wind_speed_ms"]) == 24
+            assert len(st["wind_direction_deg"]) == 24
+
+
+def test_simulate_arbitrary_custom_al_dhafra_coordinates() -> None:
+    client = TestClient(main.app)
+    resp = client.post(
+        "/api/simulate",
+        json={
+            "lat": 23.642,
+            "lon": 53.412,
+            "corridor_bearing_deg": 72.0,
+            "corridor_length_m": 2500.0,
+            "barrier_height_m": 1.5,
+            "design_id": "cross_lattice",
+            "shamal_override": False,
+            "ma_hawa_enabled": True,
+            "scenario_id": None,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["site"]["lat"] == pytest.approx(23.642, abs=1e-3)
+    assert data["site"]["lon"] == pytest.approx(53.412, abs=1e-3)
+    assert data["site"]["scenario_id"] is None
+    assert len(data["hourly_forecast"]) == 24
+    h0 = data["hourly_forecast"][0]
+    assert h0["wind_speed_ms"] >= 0.0
+    assert 0.0 <= h0["wind_dir_deg"] <= 360.0
+    assert h0["wind_gusts_ms"] >= h0["wind_speed_ms"]
+    assert h0["dust_ugm3"] >= 0.0
+
 
 def test_bio_stabilization_physics_honest_awg_and_extended_telemetry() -> None:
     cache_weather = weather.load_offline_cache()

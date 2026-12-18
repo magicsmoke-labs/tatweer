@@ -4,16 +4,23 @@ import { SandTooltip } from "./SandTooltip";
 
 interface KpiStripProps {
   simulation: SimulationResponse | null;
+  isUpdating?: boolean;
 }
 
-export const KpiStrip: React.FC<KpiStripProps> = ({ simulation }) => {
+export const KpiStrip: React.FC<KpiStripProps> = ({
+  simulation,
+  isUpdating = false,
+}) => {
   const kpis = simulation?.kpis;
   const isOptimal = simulation?.site.design_id === "cross_lattice";
+  const valueFadeClass = isUpdating
+    ? "opacity-60 transition-opacity duration-200"
+    : "opacity-100 transition-opacity duration-200";
 
   return (
     <section
       aria-label="Key Protection Metrics"
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+      className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${valueFadeClass}`}
     >
       {/* KPI 1: Sand blocked */}
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">

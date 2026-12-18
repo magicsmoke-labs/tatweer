@@ -22,6 +22,7 @@ import type {
   ScenarioPreset,
   SectorStatus,
   SimulationResponse,
+  WindStationSample,
 } from "./types/simulation";
 
 export const App: React.FC = () => {
@@ -193,19 +194,25 @@ export const App: React.FC = () => {
     ? activeScenario.name
     : `Custom Al Dhafra (${lat.toFixed(4)}N, ${lon.toFixed(4)}E)`;
 
+  // Derive 8-station spatial wind samples for the active forecast hour (independent of clicked corridor/pin)
+  const activeWindStations = useMemo<WindStationSample[]>(() => {
+    const stations = regionalStatus?.wind_stations ?? [];
+    return stations.map((st) => ({
+      name: st.name,
+      lat: st.lat,
+      lon: st.lon,
+      wind_speed_ms: st.wind_speed_ms[selectedHour] ?? st.wind_speed_ms[0] ?? 5.0,
+      wind_direction_deg:
+        st.wind_direction_deg[selectedHour] ?? st.wind_direction_deg[0] ?? 315.0,
+    }));
+  }, [regionalStatus, selectedHour]);
+
   // Derive live wind & sector status for the currently selected timeline hour
   const hourTelemetry = useMemo(() => {
     const corridors = regionalStatus?.corridors ?? [];
-    let peakWind = simulation?.hourly_forecast[selectedHour]?.wind_speed_ms ?? 6.0;
-    let windDir =
-      simulation?.hourly_forecast[selectedHour]?.wind_dir_deg ??
-      simulation?.weather_meta.prevailing_wind_dir_deg ??
-      318;
-    let thresholdUt =
-      simulation?.hourly_forecast[selectedHour]?.threshold_ut_ms ??
-      simulation?.weather_meta.mean_threshold_ut_ms ??
-      5.8;
+    const simHour = simulation?.hourly_forecast[selectedHour];
 
+    let peakWind = simHour?.wind_speed_ms ?? 6.0;
     let activeCount = 0;
     let anyCritical = false;
 
@@ -219,15 +226,6 @@ export const App: React.FC = () => {
         if (rec.risk_level === "CRITICAL") anyCritical = true;
       }
       if (maxRegional > 0) peakWind = maxRegional;
-
-      const activeCorridor = corridors.find((c) => c.id === activeScenarioId);
-      const activeHourRec =
-        activeCorridor?.hourly[selectedHour] ??
-        corridors[0]?.hourly[selectedHour];
-      if (activeHourRec) {
-        windDir = activeHourRec.wind_dir_deg;
-        thresholdUt = activeHourRec.threshold_ut_ms;
-      }
     }
 
     let sectorStatus: SectorStatus = "NOMINAL";
@@ -237,25 +235,39 @@ export const App: React.FC = () => {
       sectorStatus = "ELEVATED";
     }
 
-    const activeSiteWind =
-      simulation?.hourly_forecast[selectedHour]?.wind_speed_ms ?? peakWind;
+    // Bind Active Wind Field card directly to the active simulation's exact coordinate telemetry
+    const activeSiteWind = simHour?.wind_speed_ms ?? peakWind;
+    const windDir =
+      simHour?.wind_dir_deg ??
+      simulation?.weather_meta.prevailing_wind_dir_deg ??
+      318;
+    const thresholdUt =
+      simHour?.threshold_ut_ms ??
+      simulation?.weather_meta.mean_threshold_ut_ms ??
+      5.8;
+    const activeTempC =
+      simHour?.temperature_c ?? simulation?.weather_meta.mean_temp_c;
+    const activeRhPct =
+      simHour?.relative_humidity_pct ?? simulation?.weather_meta.mean_rh_pct;
     const activeGustMs =
       simulation?.bio_stabilization?.hourly_gusts_ms[selectedHour] ??
-      simulation?.hourly_forecast[selectedHour]?.wind_gusts_ms;
+      simHour?.wind_gusts_ms;
     const activeDustUgm3 =
       simulation?.bio_stabilization?.hourly_dust_ugm3[selectedHour] ??
-      simulation?.hourly_forecast[selectedHour]?.dust_ugm3;
+      simHour?.dust_ugm3;
 
     return {
       peakRegionalWindMs: peakWind,
       activeSiteWindMs: activeSiteWind,
       activeGustMs,
       activeDustUgm3,
+      activeTempC,
+      activeRhPct,
       windDirDeg: windDir,
       thresholdUtMs: thresholdUt,
       sectorStatus,
     };
-  }, [regionalStatus, simulation, selectedHour, activeScenarioId, shamalOverride]);
+  }, [regionalStatus, simulation, selectedHour, shamalOverride]);
 
   const dataSource =
     simulation?.data_source ?? regionalStatus?.data_source ?? "OFFLINE_CACHE";
@@ -298,11 +310,14 @@ export const App: React.FC = () => {
           windGustMs={hourTelemetry.activeGustMs}
           dustUgm3={hourTelemetry.activeDustUgm3}
           thresholdUtMs={hourTelemetry.thresholdUtMs}
-          meanTempC={simulation?.weather_meta.mean_temp_c}
-          meanRhPct={simulation?.weather_meta.mean_rh_pct}
+          meanTempC={hourTelemetry.activeTempC}
+          meanRhPct={hourTelemetry.activeRhPct}
           drawerOpen={drawerOpen}
+          isSimulating={loading}
           activeScenarioId={activeScenarioId}
+          activeScenarioName={activeScenario?.short_name ?? null}
           regionalCorridors={regionalStatus?.corridors ?? []}
+          windStations={activeWindStations}
           selectedHour={selectedHour}
           onSelectLocation={handleSelectCustomLocation}
           onSelectCorridor={handleSelectCorridor}
@@ -349,6 +364,7 @@ export const App: React.FC = () => {
         designId={designId}
         maHawaEnabled={maHawaEnabled}
         selectedHour={selectedHour}
+        isSimulating={loading}
         simulation={simulation}
         onSelectDesign={setDesignId}
         onChangeCorridorLength={setCorridorLengthM}

@@ -206,6 +206,22 @@ export interface RegionalCorridorStatus {
   hourly: RegionalCorridorHour[];
 }
 
+export interface WindStationData {
+  name: string;
+  lat: number;
+  lon: number;
+  wind_speed_ms: number[];
+  wind_direction_deg: number[];
+}
+
+export interface WindStationSample {
+  name: string;
+  lat: number;
+  lon: number;
+  wind_speed_ms: number;
+  wind_direction_deg: number;
+}
+
 export interface RegionalStatusResponse {
   source: "live" | "offline_cache" | "shamal_override";
   data_source: DataSourceFlag;
@@ -220,4 +236,5 @@ export interface RegionalStatusResponse {
     prevailing_wind_dir_deg: number;
   };
   corridors: RegionalCorridorStatus[];
+  wind_stations?: WindStationData[];
 }

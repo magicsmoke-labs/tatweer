@@ -4,7 +4,11 @@ import {
   buildCorridorPolyline,
   buildLeewardShelterPolygon,
 } from "../services/api";
-import type { BarrierDesignId, RegionalCorridorStatus } from "../types/simulation";
+import type {
+  BarrierDesignId,
+  RegionalCorridorStatus,
+  WindStationSample,
+} from "../types/simulation";
 import { WindParticleLayer } from "./WindParticleLayer";
 
 export interface AlDhafraMapHandle {
@@ -30,8 +34,11 @@ interface AlDhafraMapProps {
   meanTempC?: number;
   meanRhPct?: number;
   drawerOpen: boolean;
+  isSimulating: boolean;
   activeScenarioId: string | null;
+  activeScenarioName: string | null;
   regionalCorridors: RegionalCorridorStatus[];
+  windStations: WindStationSample[];
   selectedHour: number;
   onSelectLocation: (lat: number, lon: number) => void;
   onSelectCorridor: (corridorId: string) => void;
@@ -178,8 +185,11 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       meanTempC,
       meanRhPct,
       drawerOpen,
+      isSimulating,
       activeScenarioId,
+      activeScenarioName,
       regionalCorridors,
+      windStations,
       selectedHour,
       onSelectLocation,
       onSelectCorridor,
@@ -201,6 +211,9 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       >
     >(new Map());
     const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
+    const syncPingMarkerRef = useRef<maplibregl.Marker | null>(null);
+    const prevSimulatingRef = useRef<boolean>(false);
+    const [justUpdated, setJustUpdated] = useState<boolean>(false);
     const readyRef = useRef<boolean>(false);
 
     const clickLocationRef = useRef(onSelectLocation);
@@ -464,6 +477,10 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
         resizeObserver.disconnect();
         markersRef.current.forEach(({ marker }) => marker.remove());
         markersRef.current.clear();
+        if (syncPingMarkerRef.current) {
+          syncPingMarkerRef.current.remove();
+          syncPingMarkerRef.current = null;
+        }
         readyRef.current = false;
         map.remove();
         mapRef.current = null;
@@ -588,6 +605,43 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       }
     }, [mapInstance, regionalCorridors, selectedHour, activeScenarioId]);
 
+    // Brief emerald border flash on Active Wind Field card when fresh live data lands
+    useEffect(() => {
+      if (prevSimulatingRef.current && !isSimulating) {
+        setJustUpdated(true);
+        const timer = window.setTimeout(() => setJustUpdated(false), 650);
+        prevSimulatingRef.current = isSimulating;
+        return () => window.clearTimeout(timer);
+      }
+      prevSimulatingRef.current = isSimulating;
+    }, [isSimulating]);
+
+    // Animated emerald radar ping ring around active/dropped pin while fetching live telemetry
+    useEffect(() => {
+      const map = mapInstance;
+      if (!map) return;
+
+      if (isSimulating) {
+        if (!syncPingMarkerRef.current) {
+          const pingRoot = document.createElement("div");
+          pingRoot.className = "pointer-events-none z-[12]";
+          pingRoot.innerHTML =
+            '<span data-testid="pin-sync-ping" class="relative flex h-10 w-10 items-center justify-center"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981]/45"></span><span class="relative inline-flex h-3 w-3 rounded-full border-2 border-[#08090C] bg-[#10B981]"></span></span>';
+          syncPingMarkerRef.current = new maplibregl.Marker({
+            element: pingRoot,
+            anchor: "center",
+          })
+            .setLngLat([lon, lat])
+            .addTo(map);
+        } else {
+          syncPingMarkerRef.current.setLngLat([lon, lat]);
+        }
+      } else if (syncPingMarkerRef.current) {
+        syncPingMarkerRef.current.remove();
+        syncPingMarkerRef.current = null;
+      }
+    }, [mapInstance, isSimulating, lat, lon]);
+
     const isRiskWind = windSpeedMs >= thresholdUtMs;
     const windSignalColor = isRiskWind ? "#F59E0B" : "#10B981";
     const incidenceDeg = Math.round(
@@ -603,11 +657,12 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
           data-testid="al-dhafra-map"
         />
 
-        {/* Animated Wind & Sand-Drift Streamlines Overlay */}
+        {/* Animated 8-Station Spatial IDW Wind & Sand-Drift Streamlines Overlay */}
         <WindParticleLayer
           map={mapInstance}
-          windSpeedMs={windSpeedMs}
-          windDirDeg={windDirDeg}
+          windStations={windStations}
+          fallbackWindSpeedMs={windSpeedMs}
+          fallbackWindDirDeg={windDirDeg}
           thresholdUtMs={thresholdUtMs}
           shelterPolygonGeo={activeGeometry.shelterRing}
           barrierSpeedFactor={DESIGN_SPEED_FACTOR[designId] ?? 0.3}
@@ -621,7 +676,11 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
           }`}
         >
           <div
-            className="flex items-center gap-2.5 rounded-md border border-white/[0.08] bg-[#0B0D12]/85 px-3 py-2 backdrop-blur-md shadow-hud-float"
+            className={`flex items-center gap-2.5 rounded-md border bg-[#0B0D12]/88 px-3 py-2 backdrop-blur-md shadow-hud-float transition-colors duration-300 ${
+              justUpdated
+                ? "border-[#10B981]/75 shadow-[0_0_0_1px_rgba(16,185,129,0.28)]"
+                : "border-white/[0.08]"
+            }`}
             data-testid="wind-bearing-hud"
           >
             <svg
@@ -676,8 +735,27 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
             </svg>
 
             <div className="leading-snug">
-              <div className="text-[10.5px] font-medium text-[#94A3B8]">
-                Active wind field
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-medium text-[#94A3B8]">
+                  Active wind field
+                </span>
+                {isSimulating && (
+                  <span
+                    data-testid="hud-updating-badge"
+                    className="inline-flex items-center gap-1 rounded border border-[#10B981]/40 bg-[#10B981]/12 px-1.5 py-0.2 text-[9px] font-semibold tracking-wider text-[#10B981] tabular-mono"
+                  >
+                    <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
+                    UPDATING...
+                  </span>
+                )}
+              </div>
+              <div
+                data-testid="hud-site-label"
+                className="text-[9.5px] font-medium tracking-wider text-[#CBD5E1] tabular-mono"
+              >
+                {activeScenarioId
+                  ? `${(CORRIDOR_NODE_LABELS[activeScenarioId] ?? activeScenarioName ?? "CORRIDOR").toUpperCase()} · ${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`
+                  : `CUSTOM PIN · ${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`}
               </div>
               <div
                 className="text-[12px] font-semibold tabular-mono"

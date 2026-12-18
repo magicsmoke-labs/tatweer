@@ -23,6 +23,7 @@ interface MitigationDrawerProps {
   designId: BarrierDesignId;
   maHawaEnabled: boolean;
   selectedHour: number;
+  isSimulating?: boolean;
   simulation: SimulationResponse | null;
   onSelectDesign: (designId: BarrierDesignId) => void;
   onChangeCorridorLength: (lengthM: number) => void;
@@ -65,6 +66,7 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
   designId,
   maHawaEnabled,
   selectedHour,
+  isSimulating = false,
   simulation,
   onSelectDesign,
   onChangeCorridorLength,
@@ -104,7 +106,18 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
       </button>
 
       {/* Scrollable Drawer Body */}
-      <div className="telemetry-scroll flex h-full w-full flex-col gap-4 overflow-y-auto border-l border-white/[0.08] bg-[#0B0D12]/92 p-4 backdrop-blur-md">
+      <div className="telemetry-scroll relative flex h-full w-full flex-col gap-4 overflow-y-auto border-l border-white/[0.08] bg-[#0B0D12]/92 p-4 backdrop-blur-md">
+        {/* Non-blocking 2px indeterminate emerald/cyan progress shimmer along top border */}
+        {isSimulating && (
+          <div
+            data-testid="drawer-sync-progress"
+            aria-label="Updating site telemetry"
+            className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[2px] overflow-hidden bg-white/[0.04]"
+          >
+            <div className="drawer-sync-shimmer h-full w-1/3" />
+          </div>
+        )}
+
         {/* Active Corridor Banner */}
         <section className="rounded-md border border-[#1E2430] bg-[#11141B] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
           <div className="flex items-start justify-between gap-2">
@@ -316,7 +329,7 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
         </section>
 
         {/* 4 Impact KPI Cards */}
-        <KpiStrip simulation={simulation} />
+        <KpiStrip simulation={simulation} isUpdating={isSimulating} />
 
         {/* Chart 1: Downwind Aerodynamic Wake (-5H to +20H) */}
         <DownwindProfileChart

@@ -61,7 +61,7 @@ async def get_presets() -> dict[str, object]:
 
 
 _REGIONAL_CACHE: dict[bool, tuple[float, dict[str, Any]]] = {}
-REGIONAL_CACHE_TTL_SEC = 180.0
+REGIONAL_CACHE_TTL_SEC = 300.0
 
 
 @app.get("/api/regional-status")
@@ -71,18 +71,23 @@ async def get_regional_status(shamal_override: bool = False) -> dict[str, Any]:
     if cached is not None and (now - cached[0]) < REGIONAL_CACHE_TTL_SEC:
         return cached[1]
 
-    async with httpx.AsyncClient(timeout=4.0) as client:
-        weather_results = await asyncio.gather(
-            *[
-                weather.fetch_weather(
-                    lat=float(scenario["lat"]),
-                    lon=float(scenario["lon"]),
-                    shamal_override=shamal_override,
-                    client=client,
-                )
-                for scenario in presets.SCENARIOS
-            ]
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.5)) as client:
+        corridor_tasks = [
+            weather.fetch_weather(
+                lat=float(scenario["lat"]),
+                lon=float(scenario["lon"]),
+                shamal_override=shamal_override,
+                client=client,
+            )
+            for scenario in presets.SCENARIOS
+        ]
+        results = await asyncio.gather(
+            *corridor_tasks,
+            weather.fetch_wind_stations(shamal_override=shamal_override, client=client),
         )
+
+    weather_results = results[:-1]
+    wind_stations = results[-1]
 
     weather_by_id = {
         str(scenario["id"]): result
@@ -93,6 +98,7 @@ async def get_regional_status(shamal_override: bool = False) -> dict[str, Any]:
         weather_by_id=weather_by_id,
         shamal_override=shamal_override,
     )
+    payload["wind_stations"] = wind_stations
     _REGIONAL_CACHE[shamal_override] = (now, payload)
     return payload
 

@@ -1,10 +1,12 @@
 import React, { useEffect, useRef } from "react";
 import type maplibregl from "maplibre-gl";
+import type { WindStationSample } from "../types/simulation";
 
 interface WindParticleLayerProps {
   map: maplibregl.Map | null;
-  windSpeedMs: number;
-  windDirDeg: number;
+  windStations: WindStationSample[];
+  fallbackWindSpeedMs: number;
+  fallbackWindDirDeg: number;
   thresholdUtMs: number;
   shelterPolygonGeo: [number, number][] | null;
   barrierSpeedFactor: number;
@@ -18,6 +20,16 @@ interface Particle {
   maxAge: number;
   speedJitter: number;
 }
+
+interface PrecomputedStation {
+  lat: number;
+  lon: number;
+  u: number; // eastward flow (m/s)
+  v: number; // northward flow (m/s)
+}
+
+const COS_AL_DHAFRA = Math.cos((23.7 * Math.PI) / 180);
+const IDW_EPSILON = 0.0025;
 
 function pointInPolygon(
   x: number,
@@ -37,10 +49,26 @@ function pointInPolygon(
   return inside;
 }
 
+function precomputeStations(
+  stations: WindStationSample[]
+): PrecomputedStation[] {
+  return stations.map((s) => {
+    const rad = (s.wind_direction_deg * Math.PI) / 180;
+    // Meteorological direction is where wind blows FROM; downwind vector is (-sin, -cos)
+    return {
+      lat: s.lat,
+      lon: s.lon,
+      u: -s.wind_speed_ms * Math.sin(rad),
+      v: -s.wind_speed_ms * Math.cos(rad),
+    };
+  });
+}
+
 export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
   map,
-  windSpeedMs,
-  windDirDeg,
+  windStations,
+  fallbackWindSpeedMs,
+  fallbackWindDirDeg,
   thresholdUtMs,
   shelterPolygonGeo,
   barrierSpeedFactor,
@@ -49,16 +77,19 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const stateRef = useRef({
-    windSpeedMs,
-    windDirDeg,
+    stations: precomputeStations(windStations),
+    fallbackWindSpeedMs,
+    fallbackWindDirDeg,
     thresholdUtMs,
     shelterPolygonGeo,
     barrierSpeedFactor,
     barrierActive,
   });
+
   stateRef.current = {
-    windSpeedMs,
-    windDirDeg,
+    stations: precomputeStations(windStations),
+    fallbackWindSpeedMs,
+    fallbackWindDirDeg,
     thresholdUtMs,
     shelterPolygonGeo,
     barrierSpeedFactor,
@@ -79,6 +110,25 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     let height = canvas.clientHeight || window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+    let geoBounds = {
+      topLat: 24.4,
+      leftLon: 51.6,
+      dLat: -1.6,
+      dLon: 2.8,
+    };
+
+    const syncGeoBounds = () => {
+      if (!map) return;
+      const tl = map.unproject([0, 0]);
+      const br = map.unproject([width, height]);
+      geoBounds = {
+        topLat: tl.lat,
+        leftLon: tl.lng,
+        dLat: br.lat - tl.lat,
+        dLon: br.lng - tl.lng,
+      };
+    };
+
     const resizeCanvas = () => {
       width = canvas.clientWidth || window.innerWidth;
       height = canvas.clientHeight || window.innerHeight;
@@ -86,6 +136,7 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      syncGeoBounds();
     };
     resizeCanvas();
 
@@ -97,10 +148,10 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
       y: Math.random() * height,
       age: Math.floor(Math.random() * 55),
       maxAge: 50 + Math.floor(Math.random() * 65),
-      speedJitter: 0.8 + Math.random() * 0.45,
+      speedJitter: 0.82 + Math.random() * 0.4,
     });
 
-    const MAX_PARTICLES = 360;
+    const MAX_PARTICLES = 340;
     const particles: Particle[] = Array.from(
       { length: MAX_PARTICLES },
       spawnParticle
@@ -137,10 +188,12 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     };
 
     const handleMapMove = () => {
+      syncGeoBounds();
       projectShelter();
     };
 
     if (map) {
+      syncGeoBounds();
       projectShelter();
       map.on("movestart", handleMapMoveStart);
       map.on("zoomstart", handleMapMoveStart);
@@ -154,40 +207,34 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     const renderFrame = () => {
       tick += 1;
       const {
-        windSpeedMs: speed,
-        windDirDeg: dir,
+        stations,
+        fallbackWindSpeedMs: fbSpeed,
+        fallbackWindDirDeg: fbDir,
         thresholdUtMs: ut,
         barrierSpeedFactor: speedFactor,
         barrierActive: hasBarrier,
       } = stateRef.current;
 
-      if (tick % 6 === 0) {
+      if (tick % 8 === 0) {
+        syncGeoBounds();
         projectShelter();
       }
 
-      // Transparent trail fade — preserves full clarity of MapLibre basemap underneath
+      // Transparent trail decay — preserves MapLibre basemap clarity underneath
       ctx.save();
       ctx.globalCompositeOperation = "destination-in";
-      ctx.fillStyle = reducedMotion ? "rgba(0, 0, 0, 0.80)" : "rgba(0, 0, 0, 0.88)";
+      ctx.fillStyle = reducedMotion
+        ? "rgba(0, 0, 0, 0.80)"
+        : "rgba(0, 0, 0, 0.88)";
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
 
-      const isMobilizing = speed >= ut;
-      const activeCount = reducedMotion
-        ? 110
-        : isMobilizing
-          ? Math.min(MAX_PARTICLES, Math.round(250 + (speed - ut) * 14))
-          : 210;
+      const hasStations = stations.length > 0;
+      const fbRad = (fbDir * Math.PI) / 180;
+      const fbU = -fbSpeed * Math.sin(fbRad);
+      const fbV = -fbSpeed * Math.cos(fbRad);
 
-      // Meteorological windDirDeg is where wind blows FROM; particles travel downwind (+180 deg)
-      const downwindRad = (((dir + 180) % 360) * Math.PI) / 180;
-      const baseVx = Math.sin(downwindRad);
-      const baseVy = -Math.cos(downwindRad);
-
-      const baseSpeedPx =
-        (reducedMotion ? 0.45 : 1.0) *
-        Math.max(0.75, Math.min(4.8, 0.55 + speed * 0.27));
-
+      const activeCount = reducedMotion ? 110 : MAX_PARTICLES;
       const hasShelterPoly =
         hasBarrier && speedFactor < 0.95 && shelterPolyPx.length >= 3;
 
@@ -197,6 +244,36 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
         const p = particles[i];
         const prevX = p.x;
         const prevY = p.y;
+
+        let u = fbU;
+        let v = fbV;
+
+        if (hasStations) {
+          // Fast affine geographic coordinate lookup (zero per-frame heap allocation)
+          const pLon = geoBounds.leftLon + (p.x / width) * geoBounds.dLon;
+          const pLat = geoBounds.topLat + (p.y / height) * geoBounds.dLat;
+
+          let sumW = 0;
+          let sumU = 0;
+          let sumV = 0;
+          for (let s = 0; s < stations.length; s++) {
+            const st = stations[s];
+            const dLat = pLat - st.lat;
+            const dLon = (pLon - st.lon) * COS_AL_DHAFRA;
+            const w = 1.0 / (dLat * dLat + dLon * dLon + IDW_EPSILON);
+            sumW += w;
+            sumU += w * st.u;
+            sumV += w * st.v;
+          }
+          u = sumU / sumW;
+          v = sumV / sumW;
+        }
+
+        const localSpeed = Math.hypot(u, v);
+        const invSpeed = localSpeed > 0.001 ? 1.0 / localSpeed : 0;
+        // Convert geographic (east, north) to screen (right, down)
+        const dirX = u * invSpeed;
+        const dirY = -v * invSpeed;
 
         let inShelter = false;
         if (
@@ -209,18 +286,14 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
           inShelter = pointInPolygon(p.x, p.y, shelterPolyPx);
         }
 
-        // Gentle organic spatial curl so streamlines read like desert wind ribbons
-        const curl = Math.sin(p.x * 0.007 + p.y * 0.005 + tick * 0.015) * 0.14;
-        const cosC = Math.cos(curl);
-        const sinC = Math.sin(curl);
-        const dirX = baseVx * cosC - baseVy * sinC;
-        const dirY = baseVx * sinC + baseVy * cosC;
+        const stepPx =
+          (reducedMotion ? 0.45 : 1.0) *
+          Math.max(0.65, Math.min(4.6, 0.5 + localSpeed * 0.26)) *
+          p.speedJitter *
+          (inShelter ? Math.max(0.22, speedFactor) : 1.0);
 
-        const shelterMult = inShelter ? Math.max(0.22, speedFactor) : 1.0;
-        const step = baseSpeedPx * p.speedJitter * shelterMult;
-
-        p.x += dirX * step;
-        p.y += dirY * step;
+        p.x += dirX * stepPx;
+        p.y += dirY * stepPx;
         p.age += 1;
 
         if (
@@ -236,17 +309,15 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
         }
 
         const lifeAlpha = Math.sin((p.age / p.maxAge) * Math.PI);
+        const isMobilizing = localSpeed >= ut;
 
         if (inShelter) {
-          // Calmed leeward pocket behind palm-frond barrier
-          ctx.strokeStyle = `rgba(16, 185, 129, ${(0.55 * lifeAlpha).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(16, 185, 129, ${(0.56 * lifeAlpha).toFixed(3)})`;
           ctx.lineWidth = 1.25;
         } else if (isMobilizing) {
-          // Active Bagnold sand-carrying Shamal streaks
           ctx.strokeStyle = `rgba(245, 158, 11, ${(0.76 * lifeAlpha).toFixed(3)})`;
-          ctx.lineWidth = speed >= 12 ? 1.65 : 1.35;
+          ctx.lineWidth = localSpeed >= 12 ? 1.65 : 1.35;
         } else {
-          // Sub-threshold calm desert breeze
           ctx.strokeStyle =
             i % 3 === 0
               ? `rgba(16, 185, 129, ${(0.36 * lifeAlpha).toFixed(3)})`
