@@ -1,4 +1,5 @@
 import React from "react";
+import { translateSectorStatus, useLanguage } from "../i18n";
 import type {
   DataSourceFlag,
   SectorStatus,
@@ -31,6 +32,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onExportJson,
   onOpenGuide,
 }) => {
+  const { lang, setLang, t } = useLanguage();
   const isLiveTelemetry = dataSource === "LIVE_OPEN_METEO" && !shamalOverride;
   const isAlert = sectorStatus === "SHAMAL ALERT" || shamalOverride;
   const isElevated = sectorStatus === "ELEVATED";
@@ -42,15 +44,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       : "border-[#10B981]/35 bg-[#10B981]/10 text-[#10B981]";
 
   const statusDotTone = isAlert || isElevated ? "bg-[#F59E0B]" : "bg-[#10B981]";
-  const statusText =
-    sectorStatus === "SHAMAL ALERT"
-      ? "SHAMAL ALERT"
-      : sectorStatus === "ELEVATED"
-        ? "SECTOR ELEVATED"
-        : "SECTOR NOMINAL";
+  const statusText = translateSectorStatus(sectorStatus, lang);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0D12]/88 px-3.5 backdrop-blur-md shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+    <header
+      dir="ltr"
+      className="fixed inset-x-0 top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0D12]/88 px-3.5 backdrop-blur-md shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+    >
       {/* Left Brand */}
       <div className="flex min-w-0 items-center gap-2.5">
         <svg
@@ -75,11 +75,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </span>
           <span className="hidden text-[#475569] sm:inline">·</span>
           <span className="hidden font-normal text-[#CBD5E1] sm:inline">
-            Al Dhafra Action Room
+            {t.brandSubtitle}
           </span>
         </h1>
         <span className="hidden rounded border border-white/[0.08] bg-[#181C26] px-2 py-0.5 text-[10.5px] font-medium text-[#94A3B8] xl:inline-flex">
-          Tatweer Track 1
+          {t.trackBadge}
         </span>
       </div>
 
@@ -88,13 +88,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <SandTooltip
           title={
             isLiveTelemetry
-              ? "Live Open-Meteo Telemetry"
-              : "Offline Climatology / Simulated Cache"
+              ? t.liveTelemetryTipTitle
+              : t.cachedTelemetryTipTitle
           }
           content={
-            isLiveTelemetry
-              ? "Streaming real-time hourly wind, gusts, dew point, solar irradiance, ET₀ evapotranspiration, and suspended desert dust (µg/m³) from Open-Meteo."
-              : "Using serverless Al Dhafra fallback climatology or Shamal storm stress-test profile."
+            isLiveTelemetry ? t.liveTelemetryTipBody : t.cachedTelemetryTipBody
           }
           preferredSide="bottom"
         >
@@ -111,7 +109,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 isLiveTelemetry ? "animate-pulse bg-[#10B981]" : "bg-[#F59E0B]"
               }`}
             />
-            <span>{isLiveTelemetry ? "LIVE TELEMETRY" : "CACHED"}</span>
+            <span>{isLiveTelemetry ? t.liveTelemetry : t.cachedTelemetry}</span>
           </div>
         </SandTooltip>
 
@@ -124,9 +122,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               isAlert ? "animate-pulse" : ""
             }`}
           />
-          <span>{loading ? "SYNCING..." : statusText}</span>
+          <span>{loading ? t.syncing : statusText}</span>
           <span className="hidden text-white/25 md:inline">|</span>
           <span
+            dir="ltr"
             className="hidden font-medium text-[#F3F4F6] md:inline"
             data-testid="regional-peak-wind"
           >
@@ -137,8 +136,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         {/* Live vs 15 m/s NW Shamal Gust Toggle */}
         <div className="hidden items-center rounded border border-white/[0.08] bg-[#08090C] p-0.5 sm:flex">
           <SandTooltip
-            title="Live Al Dhafra Weather"
-            content="Streams real-time 24-hour wind, temperature, and humidity across all 4 Al Dhafra corridors (with automatic offline backup)."
+            title={t.liveAlDhafraTipTitle}
+            content={t.liveAlDhafraTipBody}
             preferredSide="bottom"
           >
             <button
@@ -151,13 +150,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   : "text-[#94A3B8] hover:text-[#F3F4F6]"
               }`}
             >
-              Live Al Dhafra
+              {t.liveAlDhafra}
             </button>
           </SandTooltip>
 
           <SandTooltip
-            title="15 m/s NW Shamal Gust"
-            content="Simulates a severe ~54 km/h Northwest Shamal sandstorm across Al Dhafra so you can stress-test corridors and watch wind streamlines accelerate into amber sand streaks."
+            title={t.shamalGustTipTitle}
+            content={t.shamalGustTipBody}
             preferredSide="bottom"
           >
             <button
@@ -170,19 +169,52 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   : "text-[#94A3B8] hover:text-[#F59E0B]"
               }`}
             >
-              15 m/s NW Shamal Gust
+              {t.shamalGust}
             </button>
           </SandTooltip>
         </div>
       </div>
 
-      {/* Right Guide & Export Actions */}
+      {/* Right Language Toggle, Guide & Export Actions */}
       <div className="flex shrink-0 items-center gap-2">
+        {/* Segmented EN | عربي Toggle */}
+        <div
+          data-testid="lang-toggle"
+          className="flex items-center rounded border border-white/[0.09] bg-[#08090C] p-0.5 text-[11px] font-medium"
+        >
+          <button
+            type="button"
+            onClick={() => setLang("en")}
+            data-testid="lang-en-btn"
+            aria-pressed={lang === "en"}
+            className={`cursor-pointer rounded-[3px] px-2 py-0.5 tabular-mono transition-colors ${
+              lang === "en"
+                ? "bg-[#181C26] text-[#10B981] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+                : "text-[#94A3B8] hover:text-[#F3F4F6]"
+            }`}
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang("ar")}
+            data-testid="lang-ar-btn"
+            aria-pressed={lang === "ar"}
+            className={`cursor-pointer rounded-[3px] px-2 py-0.5 transition-colors ${
+              lang === "ar"
+                ? "bg-[#181C26] text-[#10B981] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+                : "text-[#94A3B8] hover:text-[#F3F4F6]"
+            }`}
+          >
+            عربي
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={onOpenGuide}
           data-testid="open-guide-btn"
-          title="Open SITR Quick Guide"
+          title={t.guide}
           className="flex cursor-pointer items-center gap-1.5 rounded border border-white/[0.09] bg-[#181C26] px-2.5 py-1 text-[12px] font-medium text-[#CBD5E1] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-colors hover:border-[#10B981]/50 hover:bg-[#202634] hover:text-white"
         >
           <span
@@ -191,7 +223,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             ?
           </span>
-          <span className="hidden md:inline">Guide</span>
+          <span className="hidden md:inline">{t.guide}</span>
         </button>
 
         <div className="flex items-center overflow-hidden rounded border border-white/[0.1] bg-[#181C26] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
@@ -202,7 +234,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             data-testid="export-site-spec-btn"
             className="cursor-pointer px-2.5 py-1 text-[11.5px] font-medium text-[#F3F4F6] transition-colors hover:bg-[#10B981]/18 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Export Site Spec
+            {t.exportSiteSpec}
           </button>
           <button
             type="button"

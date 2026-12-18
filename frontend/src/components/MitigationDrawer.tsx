@@ -1,4 +1,5 @@
 import React from "react";
+import { buildVerdictText, useLanguage } from "../i18n";
 import type {
   BarrierDesignId,
   BarrierDesignPreset,
@@ -32,27 +33,6 @@ interface MitigationDrawerProps {
   onToggleMaHawa: (enabled: boolean) => void;
 }
 
-const DESIGN_TOOLTIPS: Record<
-  Exclude<BarrierDesignId, "control">,
-  { title: string; content: string }
-> = {
-  dense_weave: {
-    title: "Dense Weave · 22% Porosity",
-    content:
-      "Tightly woven palm fronds (22% open gaps). Cuts wind abruptly right behind the fence, but creates swirling vortices that cause fast self-burial in sand.",
-  },
-  cross_lattice: {
-    title: "Cross-Lattice · 40% Porosity (Optimal)",
-    content:
-      "The aerodynamic sweet spot (40% open gaps). Controlled air bleeds through the lattice so swirling eddies cannot form—casting the longest calm shelter zone (up to 15× height) without burying itself.",
-  },
-  spaced_vertical: {
-    title: "Spaced Vertical · 56% Porosity",
-    content:
-      "Widely spaced vertical palm ribs (56% open gaps). Uses fewer fronds, but lets too much fast wind and blowing sand slip through during storms.",
-  },
-};
-
 export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
   open,
   onToggleOpen,
@@ -74,35 +54,89 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
   onChangeBearing,
   onToggleMaHawa,
 }) => {
+  const { lang, isRtl, t } = useLanguage();
   const selectableDesigns = designs.filter((d) => d.id !== "control");
   const activeDesign = designs.find((d) => d.id === designId) ?? null;
 
+  const corridorMeta = activeScenario ? t.corridors[activeScenario.id] : null;
+  const isOptimal = designId === "cross_lattice";
+
+  const verdictText = simulation
+    ? buildVerdictText({
+        lang,
+        designId,
+        captureEfficiencyPct: simulation.kpis.capture_efficiency_pct,
+        shelteredZoneH: simulation.kpis.sheltered_zone_h,
+        palmWasteTonnes: simulation.kpis.palm_waste_tonnes,
+        maHawaEnabled,
+        nativeSaplings:
+          simulation.bio_stabilization?.native_saplings_sustained ?? 0,
+      })
+    : null;
+
   return (
     <div
+      dir="ltr"
       className={`fixed bottom-0 right-0 top-12 z-20 flex w-full max-w-[445px] transition-transform duration-300 ease-out ${
         open ? "translate-x-0" : "translate-x-full"
       }`}
       data-testid="mitigation-drawer"
       aria-label="Tactical Mitigation Drawer"
     >
-      {/* Persistent Left-Edge Collapse / Expand Handle Tab */}
+      {/* Persistent Left-Edge Collapse / Prominent SIMULATE · MITIGATE Handle Tab */}
       <button
         type="button"
         onClick={onToggleOpen}
         data-testid="drawer-toggle-btn"
         aria-expanded={open}
-        title={open ? "Collapse Tactical Mitigation Drawer" : "Open Tactical Mitigation Drawer"}
-        className="absolute -left-9 top-1/2 flex h-28 w-9 -translate-y-1/2 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-l-md border border-r-0 border-white/[0.1] bg-[#0B0D12]/90 text-[#CBD5E1] backdrop-blur-md shadow-hud-float transition-colors hover:border-[#10B981]/50 hover:bg-[#11141B] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
+        title={open ? t.hideTab : t.simulateMitigateTab}
+        className={
+          open
+            ? "absolute -left-9 top-1/2 flex h-24 w-9 -translate-y-1/2 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-l-md border border-r-0 border-white/[0.1] bg-[#0B0D12]/90 text-[#CBD5E1] backdrop-blur-md shadow-hud-float transition-colors hover:border-[#10B981]/50 hover:bg-[#11141B] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
+            : "absolute -left-11 top-1/2 flex w-11 -translate-y-1/2 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-l-md border border-r-0 border-emerald-400/50 bg-[#0D1318]/95 px-2 py-4 text-emerald-300 backdrop-blur-md shadow-[0_0_20px_rgba(16,185,129,0.22)] transition-all duration-200 hover:-translate-x-0.5 hover:border-emerald-300/80 hover:bg-[#101C1F] hover:shadow-[0_0_26px_rgba(16,185,129,0.34)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
+        }
       >
-        <span className="text-[11px] font-semibold tabular-mono text-[#10B981]">
-          {open ? "›" : "‹"}
-        </span>
-        <span
-          className="text-[9.5px] font-semibold uppercase tracking-widest text-[#94A3B8]"
-          style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
-        >
-          {open ? "Hide" : "Mitigate"}
-        </span>
+        {open ? (
+          <>
+            <span className="text-[11px] font-semibold tabular-mono text-[#10B981]">
+              ›
+            </span>
+            <span
+              className="text-[9.5px] font-semibold uppercase tracking-widest text-[#94A3B8]"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              {t.hideTab}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0 text-emerald-300"
+            >
+              <path
+                d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+              <circle cx="5.5" cy="4.5" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
+              <circle cx="10.5" cy="8" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
+              <circle cx="6.5" cy="11.5" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+            <span
+              className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              {t.simulateMitigateTab}
+            </span>
+          </>
+        )}
       </button>
 
       {/* Scrollable Drawer Body */}
@@ -119,17 +153,23 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
         )}
 
         {/* Active Corridor Banner */}
-        <section className="rounded-md border border-[#1E2430] bg-[#11141B] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+        <section
+          dir={isRtl ? "rtl" : "ltr"}
+          className="rounded-md border border-[#1E2430] bg-[#11141B] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="truncate text-[14px] font-semibold text-[#F3F4F6]">
                   {activeScenario
-                    ? activeScenario.name
-                    : "Custom Al Dhafra Corridor"}
+                    ? (corridorMeta?.name ?? activeScenario.name)
+                    : t.customCorridorTitle}
                 </h2>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#CBD5E1] tabular-mono">
+              <div
+                dir="ltr"
+                className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#CBD5E1] tabular-mono"
+              >
                 <span>{lat.toFixed(4)}°N</span>
                 <span className="text-[#475569]">·</span>
                 <span>{lon.toFixed(4)}°E</span>
@@ -140,25 +180,30 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
               </div>
             </div>
             <span className="shrink-0 rounded border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-0.5 text-[10px] font-medium text-[#10B981] tabular-mono">
-              {activeScenario ? activeScenario.category : "Pin Drop"}
+              {activeScenario
+                ? (corridorMeta?.category ?? activeScenario.category)
+                : t.pinDropBadge}
             </span>
           </div>
           <p className="mt-2 text-[11.5px] leading-relaxed text-[#94A3B8]">
-            {activeScenario
+            {activeScenario && lang === "en"
               ? activeScenario.citation
-              : "Custom Al Dhafra coordinate dropped on the theater map. Tune barrier porosity, geometry, and Ma Hawa irrigation below."}
+              : t.customCorridorCitation}
           </p>
         </section>
 
         {/* Barrier Architecture & Geometry Controls */}
-        <section className="rounded-md border border-[#1E2430] bg-[#11141B] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+        <section
+          dir={isRtl ? "rtl" : "ltr"}
+          className="rounded-md border border-[#1E2430] bg-[#11141B] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+        >
           <div className="mb-2.5 flex items-center justify-between">
             <h3 className="text-[12.5px] font-semibold text-[#F3F4F6]">
-              Date-palm barrier design
+              {t.barrierDesignHeading}
             </h3>
             <SandTooltip
-              title="Ma Hawa Solar AWG"
-              content="Estimates daily freshwater pulled from desert air by Ma Hawa solar atmospheric water generators to drip-irrigate native Ghaf, Arta, and Rimth shrubs—permanently locking dunes with living roots."
+              title={t.tooltips.maHawaTitle}
+              content={t.tooltips.maHawaBody}
             >
               <button
                 type="button"
@@ -177,9 +222,9 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                     maHawaEnabled ? "bg-[#10B981]" : "bg-[#475569]"
                   }`}
                 />
-                <span>Ma Hawa AWG</span>
+                <span>{t.maHawaAwg}</span>
                 <span className="tabular-mono text-[10px]">
-                  {maHawaEnabled ? "ON" : "OFF"}
+                  {maHawaEnabled ? t.on : t.off}
                 </span>
               </button>
             </SandTooltip>
@@ -192,38 +237,40 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
               const selectedClasses = design.is_optimal
                 ? "border-[#10B981]/60 bg-[#10B981]/14 text-[#F3F4F6]"
                 : "border-[#F59E0B]/60 bg-[#F59E0B]/14 text-[#F3F4F6]";
-              const tip =
-                DESIGN_TOOLTIPS[design.id as Exclude<BarrierDesignId, "control">];
+              const dMeta = t.designs[design.id];
 
               return (
                 <SandTooltip
                   key={design.id}
-                  title={tip?.title ?? design.name}
-                  content={tip?.content ?? design.summary}
+                  title={dMeta?.tipTitle ?? design.name}
+                  content={dMeta?.tipBody ?? design.summary}
                   className="w-full"
                 >
                   <button
                     type="button"
                     onClick={() => onSelectDesign(design.id)}
                     data-testid={`design-${design.id}`}
-                    className={`flex w-full cursor-pointer flex-col rounded border px-2.5 py-2 text-left transition-all ${
+                    className={`flex w-full cursor-pointer flex-col rounded border px-2.5 py-2 text-start transition-all ${
                       isSelected
                         ? selectedClasses
                         : "border-white/[0.07] bg-[#181C26] text-[#94A3B8] hover:border-white/[0.14] hover:bg-[#202634] hover:text-[#F3F4F6]"
                     }`}
                   >
                     <div className="flex w-full items-center justify-between">
-                      <span className="text-[12px] font-semibold text-[#F3F4F6] tabular-mono">
+                      <span
+                        dir="ltr"
+                        className="text-[12px] font-semibold text-[#F3F4F6] tabular-mono"
+                      >
                         {design.porosity_label}
                       </span>
                       {design.is_optimal && (
                         <span className="rounded bg-[#10B981]/15 px-1 text-[9.5px] font-semibold text-[#10B981]">
-                          OPT
+                          {t.optBadge}
                         </span>
                       )}
                     </div>
                     <span className="mt-0.5 text-[10.5px] font-medium leading-tight">
-                      {design.name}
+                      {dMeta?.name ?? design.name}
                     </span>
                   </button>
                 </SandTooltip>
@@ -236,8 +283,8 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px]">
                 <SandTooltip
-                  title="Corridor Length"
-                  content="How long a stretch of railway, highway, or farm border you are shielding—from a 500 m dune crossing up to a 10 km corridor."
+                  title={t.tooltips.lengthTitle}
+                  content={t.tooltips.lengthBody}
                   underline
                 >
                   <label
@@ -245,14 +292,18 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                     className="cursor-help text-[#94A3B8]"
                     data-testid="slider-label-length"
                   >
-                    Length
+                    {t.length}
                   </label>
                 </SandTooltip>
-                <span className="font-medium text-[#F3F4F6] tabular-mono">
+                <span
+                  dir="ltr"
+                  className="font-medium text-[#F3F4F6] tabular-mono"
+                >
                   {corridorLengthM.toLocaleString()}m
                 </span>
               </div>
               <input
+                dir="ltr"
                 id="corridor-length"
                 type="range"
                 min={500}
@@ -267,8 +318,8 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px]">
                 <SandTooltip
-                  title="Barrier Height (H)"
-                  content="Height of the palm-frond fence. Taller barriers cast a proportionally longer calm zone downwind—a 2 m fence shelters twice as far as a 1 m fence."
+                  title={t.tooltips.heightTitle}
+                  content={t.tooltips.heightBody}
                   underline
                 >
                   <label
@@ -276,14 +327,18 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                     className="cursor-help text-[#94A3B8]"
                     data-testid="slider-label-height"
                   >
-                    Height
+                    {t.height}
                   </label>
                 </SandTooltip>
-                <span className="font-medium text-[#F3F4F6] tabular-mono">
+                <span
+                  dir="ltr"
+                  className="font-medium text-[#F3F4F6] tabular-mono"
+                >
                   {barrierHeightM.toFixed(1)}m
                 </span>
               </div>
               <input
+                dir="ltr"
                 id="barrier-height"
                 type="range"
                 min={0.8}
@@ -298,8 +353,8 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px]">
                 <SandTooltip
-                  title="Corridor Azimuth"
-                  content="Compass direction the road or railway runs (0° = North–South, 90° = East–West). Barriers intercept the most sand when built broadside to the incoming NW Shamal wind."
+                  title={t.tooltips.azimuthTitle}
+                  content={t.tooltips.azimuthBody}
                   underline
                 >
                   <label
@@ -307,14 +362,18 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                     className="cursor-help text-[#94A3B8]"
                     data-testid="slider-label-azimuth"
                   >
-                    Azimuth
+                    {t.azimuth}
                   </label>
                 </SandTooltip>
-                <span className="font-medium text-[#F3F4F6] tabular-mono">
+                <span
+                  dir="ltr"
+                  className="font-medium text-[#F3F4F6] tabular-mono"
+                >
                   {String(Math.round(corridorBearingDeg)).padStart(3, "0")}°
                 </span>
               </div>
               <input
+                dir="ltr"
                 id="corridor-bearing"
                 type="range"
                 min={0}
@@ -327,6 +386,26 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Dynamic 1-Line Plain-English / Arabic Verdict Banner (Right Above KPIs) */}
+        {verdictText && (
+          <div
+            dir={isRtl ? "rtl" : "ltr"}
+            data-testid="verdict-banner"
+            className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed transition-colors ${
+              isOptimal
+                ? "border-emerald-500/30 bg-emerald-500/10 text-[#E6EDF3]"
+                : "border-amber-500/35 bg-amber-500/10 text-[#F3F4F6]"
+            }`}
+          >
+            <span
+              className={`mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
+                isOptimal ? "bg-emerald-400" : "bg-amber-400"
+              }`}
+            />
+            <span>{verdictText}</span>
+          </div>
+        )}
 
         {/* 4 Impact KPI Cards */}
         <KpiStrip simulation={simulation} isUpdating={isSimulating} />
@@ -345,7 +424,10 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
 
         {/* Unified Bio-Stabilization Loop (Palm Barrier + Ma Hawa AWG) & Site BOM Spec */}
         {simulation && (
-          <section className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+          <section
+            dir={isRtl ? "rtl" : "ltr"}
+            className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+          >
             {(() => {
               const bio = simulation.bio_stabilization;
               const hourForecast = simulation.hourly_forecast[selectedHour];
@@ -354,7 +436,9 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                 bio?.current_awg_mode ??
                 "SOLAR CHARGING / STANDBY";
               const hourAwgYield = bio?.hourly_awg_yield_l[selectedHour] ?? 0;
-              const hourRh = hourForecast?.relative_humidity_pct ?? simulation.weather_meta.mean_rh_pct;
+              const hourRh =
+                hourForecast?.relative_humidity_pct ??
+                simulation.weather_meta.mean_rh_pct;
               const hourSolar = bio?.hourly_solar_wm2[selectedHour] ?? 0;
               const isHarvesting = hourAwgMode === "HARVESTING";
 
@@ -364,16 +448,15 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                     <div>
                       <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
                         <SandTooltip
-                          title="Closed-Loop Bio-Stabilization"
-                          content="Palm barrier shelters the leeward zone → Solar Ma Hawa AWG harvests nighttime moisture → Zero-groundwater drip sustains native Ghaf & saltbush to permanently lock the dune."
+                          title={t.bioStabilizationTitle}
+                          content={t.bioStabilizationSubtitle}
                           underline
                         >
-                          <span>Bio-Stabilization Loop</span>
+                          <span>{t.bioStabilizationTitle}</span>
                         </SandTooltip>
                       </h2>
                       <p className="mt-0.5 text-[11px] leading-snug text-[#94A3B8]">
-                        Palm barrier shelters leeward zone → Solar AWG harvests
-                        night moisture → Native roots lock the dune.
+                        {t.bioStabilizationSubtitle}
                       </p>
                     </div>
 
@@ -391,11 +474,11 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                             isHarvesting ? "bg-[#10B981]" : "bg-[#F59E0B]"
                           }`}
                         />
-                        {hourAwgMode}
+                        {isHarvesting ? t.awgHarvesting : t.awgStandby}
                       </span>
                     ) : (
                       <span className="rounded border border-white/[0.08] bg-[#181C26] px-2 py-0.5 text-[10px] font-medium text-[#94A3B8] tabular-mono">
-                        AWG PAUSED
+                        {t.awgPaused}
                       </span>
                     )}
                   </div>
@@ -407,8 +490,10 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                     >
                       {/* Live Hour Telemetry Line */}
                       <div className="flex items-center justify-between rounded border border-white/[0.06] bg-[#08090C] px-2.5 py-1.5 text-[10.5px] tabular-mono">
-                        <span className="text-[#94A3B8]">
-                          {hourForecast?.time_label ?? `${String(selectedHour).padStart(2, "0")}:00`} GST · RH{" "}
+                        <span dir="ltr" className="text-[#94A3B8]">
+                          {hourForecast?.time_label ??
+                            `${String(selectedHour).padStart(2, "0")}:00`}{" "}
+                          GST · RH{" "}
                           <span
                             className={
                               hourRh >= 45
@@ -420,9 +505,17 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                           </span>
                         </span>
                         <span className="text-[#CBD5E1]">
-                          {isHarvesting
-                            ? `+${hourAwgYield.toFixed(1)} L/h condensing`
-                            : `${Math.round(hourSolar)} W/m² solar charging`}
+                          {isHarvesting ? (
+                            <>
+                              <span dir="ltr">+{hourAwgYield.toFixed(1)} L/h</span>{" "}
+                              {t.condensing}
+                            </>
+                          ) : (
+                            <>
+                              <span dir="ltr">{Math.round(hourSolar)} W/m²</span>{" "}
+                              {t.solarCharging}
+                            </>
+                          )}
                         </span>
                       </div>
 
@@ -434,20 +527,26 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                         <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
                           <div className="text-[10.5px] text-[#94A3B8]">
                             <SandTooltip
-                              title="Daily AWG Water Yield"
-                              content="Freshwater condensed from desert air over 24h when relative humidity is ≥ 45%, boosted by the calmer microclimate behind the palm-frond barrier."
+                              title={t.tooltips.waterYieldTitle}
+                              content={t.tooltips.waterYieldBody}
                               underline
                             >
-                              <span>Water yield</span>
+                              <span>{t.waterYield}</span>
                             </SandTooltip>
                           </div>
-                          <div className="mt-0.5 text-[15px] font-semibold text-[#10B981] tabular-mono">
+                          <div
+                            dir="ltr"
+                            className="mt-0.5 text-[15px] font-semibold text-[#10B981] tabular-mono"
+                          >
                             {Math.round(bio.daily_water_yield_l).toLocaleString()}{" "}
                             <span className="text-[10.5px] font-normal text-[#94A3B8]">
                               L/day
                             </span>
                           </div>
-                          <div className="mt-0.5 truncate text-[9.5px] text-[#94A3B8] tabular-mono">
+                          <div
+                            dir="ltr"
+                            className="mt-0.5 truncate text-[9.5px] text-[#94A3B8] tabular-mono"
+                          >
                             {bio.optimal_harvest_window}
                           </div>
                         </div>
@@ -455,20 +554,26 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                         <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
                           <div className="text-[10.5px] text-[#94A3B8]">
                             <SandTooltip
-                              title="Solar Energy Bank"
-                              content="Daily photovoltaic energy harvested from live Open-Meteo shortwave solar radiation (W/m²) to power nocturnal AWG condensation off-grid."
+                              title={t.tooltips.solarBankTitle}
+                              content={t.tooltips.solarBankBody}
                               underline
                             >
-                              <span>Solar bank</span>
+                              <span>{t.solarBank}</span>
                             </SandTooltip>
                           </div>
-                          <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
+                          <div
+                            dir="ltr"
+                            className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono"
+                          >
                             {bio.solar_charge_kwh.toFixed(1)}{" "}
                             <span className="text-[10.5px] font-normal text-[#94A3B8]">
                               kWh/day
                             </span>
                           </div>
-                          <div className="mt-0.5 text-[9.5px] text-[#94A3B8] tabular-mono">
+                          <div
+                            dir="ltr"
+                            className="mt-0.5 text-[9.5px] text-[#94A3B8] tabular-mono"
+                          >
                             {bio.deployed_awg_skids} solar AWG skid
                             {bio.deployed_awg_skids === 1 ? "" : "s"}
                           </div>
@@ -477,60 +582,68 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
                         <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
                           <div className="text-[10.5px] text-[#94A3B8]">
                             <SandTooltip
-                              title="Native Flora Sustained (Live ET₀)"
-                              content="Native desert saplings (Ghaf & saltbush) sustained in the barrier's sheltered wake, computed using live FAO evapotranspiration (ET₀) reduced by the windbreak microclimate."
+                              title={t.tooltips.floraTitle}
+                              content={t.tooltips.floraBody}
                               underline
                             >
-                              <span>Native flora sustained</span>
+                              <span>{t.nativeFloraSustained}</span>
                             </SandTooltip>
                           </div>
                           <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
-                            {bio.native_saplings_sustained.toLocaleString()}{" "}
+                            <span dir="ltr">
+                              {bio.native_saplings_sustained.toLocaleString()}
+                            </span>{" "}
                             <span className="text-[10.5px] font-normal text-[#94A3B8]">
-                              saplings
+                              {t.saplings}
                             </span>
                           </div>
                           <div className="mt-0.5 text-[9.5px] text-[#10B981] tabular-mono">
-                            −{bio.sheltered_et0_reduction_pct.toFixed(0)}% ET₀ in wake
+                            <span dir="ltr">
+                              −{bio.sheltered_et0_reduction_pct.toFixed(0)}%
+                            </span>{" "}
+                            {t.et0InWake}
                           </div>
                         </div>
 
                         <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
                           <div className="text-[10.5px] text-[#94A3B8]">
                             <SandTooltip
-                              title="Desert Water Tanker Trips Avoided"
-                              content="Annual 10,000 L desert water-bowser deliveries eliminated for remote Liwa and Al Dhafra corridors by harvesting atmospheric moisture on site."
+                              title={t.tooltips.tankerTitle}
+                              content={t.tooltips.tankerBody}
                               underline
                             >
-                              <span>Tanker trips avoided</span>
+                              <span>{t.tankerTripsAvoided}</span>
                             </SandTooltip>
                           </div>
-                          <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
+                          <div
+                            dir="ltr"
+                            className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono"
+                          >
                             {bio.water_tanker_trips_avoided_yr.toLocaleString()}{" "}
                             <span className="text-[10.5px] font-normal text-[#94A3B8]">
                               /yr
                             </span>
                           </div>
                           <div className="mt-0.5 text-[9.5px] text-[#94A3B8] tabular-mono">
-                            10,000 L remote bowsers
+                            {t.remoteBowsers}
                           </div>
                         </div>
                       </div>
 
                       {/* Eco-Compliance Footer Pill */}
                       <div className="rounded border border-[#10B981]/25 bg-[#10B981]/8 px-2.5 py-1.5 text-center text-[10px] font-medium text-[#10B981] tabular-mono">
-                        100% Solar · Zero Groundwater Extraction · Biodegradable Palm Fronds
+                        {t.ecoCompliancePill}
                       </div>
                     </div>
                   ) : (
                     <div className="mt-3 flex items-center justify-between rounded border border-white/[0.06] bg-[#181C26]/70 px-3 py-2 text-[11.5px] text-[#94A3B8]">
-                      <span>Ma Hawa AWG bio-stabilization is paused.</span>
+                      <span>{t.awgPausedNote}</span>
                       <button
                         type="button"
                         onClick={() => onToggleMaHawa(true)}
                         className="cursor-pointer font-medium text-[#10B981] hover:underline"
                       >
-                        Enable AWG
+                        {t.enableAwg}
                       </button>
                     </div>
                   )}
@@ -540,32 +653,47 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
 
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-5">
               <div className="rounded border border-white/[0.05] bg-[#08090C] px-2 py-1.5">
-                <div className="text-[9.5px] text-[#94A3B8]">Spacing</div>
-                <div className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono">
+                <div className="text-[9.5px] text-[#94A3B8]">{t.spacing}</div>
+                <div
+                  dir="ltr"
+                  className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono"
+                >
                   {simulation.bom_spec.recommended_post_spacing_m.toFixed(1)}m
                 </div>
               </div>
               <div className="rounded border border-white/[0.05] bg-[#08090C] px-2 py-1.5">
-                <div className="text-[9.5px] text-[#94A3B8]">Posts</div>
-                <div className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono">
+                <div className="text-[9.5px] text-[#94A3B8]">{t.posts}</div>
+                <div
+                  dir="ltr"
+                  className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono"
+                >
                   {simulation.bom_spec.total_structural_posts.toLocaleString()}
                 </div>
               </div>
               <div className="rounded border border-white/[0.05] bg-[#08090C] px-2 py-1.5">
-                <div className="text-[9.5px] text-[#94A3B8]">Panels</div>
-                <div className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono">
+                <div className="text-[9.5px] text-[#94A3B8]">{t.panels}</div>
+                <div
+                  dir="ltr"
+                  className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono"
+                >
                   {simulation.bom_spec.lattice_panels_count.toLocaleString()}
                 </div>
               </div>
               <div className="rounded border border-white/[0.05] bg-[#08090C] px-2 py-1.5">
-                <div className="text-[9.5px] text-[#94A3B8]">Bundles</div>
-                <div className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono">
+                <div className="text-[9.5px] text-[#94A3B8]">{t.bundles}</div>
+                <div
+                  dir="ltr"
+                  className="mt-0.5 text-[12px] font-semibold text-[#F3F4F6] tabular-mono"
+                >
                   {simulation.bom_spec.frond_bundles_count.toLocaleString()}
                 </div>
               </div>
               <div className="rounded border border-white/[0.05] bg-[#08090C] px-2 py-1.5">
-                <div className="text-[9.5px] text-[#94A3B8]">Service</div>
-                <div className="mt-0.5 text-[12px] font-semibold text-[#10B981] tabular-mono">
+                <div className="text-[9.5px] text-[#94A3B8]">{t.service}</div>
+                <div
+                  dir="ltr"
+                  className="mt-0.5 text-[12px] font-semibold text-[#10B981] tabular-mono"
+                >
                   {simulation.bom_spec.maintenance_interval_months}mo
                 </div>
               </div>

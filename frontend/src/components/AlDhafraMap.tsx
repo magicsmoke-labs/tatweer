@@ -1,5 +1,6 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import { useLanguage } from "../i18n";
 import {
   buildCorridorPolyline,
   buildLeewardShelterPolygon,
@@ -196,6 +197,7 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
     },
     ref
   ) => {
+    const { isRtl, t } = useLanguage();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<maplibregl.Map | null>(null);
     const markersRef = useRef<
@@ -514,7 +516,10 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
         const windSpeed = hourRec?.wind_speed_ms ?? 0;
         const isMobilizing = (hourRec?.risk_level ?? "LOW") !== "LOW";
         const isSelected = activeScenarioId === c.id;
-        const shortTag = CORRIDOR_NODE_LABELS[c.id] ?? c.short_name.toUpperCase();
+        const shortTag =
+          t.corridors[c.id]?.tag ??
+          CORRIDOR_NODE_LABELS[c.id] ??
+          c.short_name.toUpperCase();
         const labelString = `${shortTag} · ${windSpeed.toFixed(1)} m/s`;
 
         const signalHex = isMobilizing ? "#F59E0B" : "#10B981";
@@ -603,7 +608,7 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
           });
         }
       }
-    }, [mapInstance, regionalCorridors, selectedHour, activeScenarioId]);
+    }, [mapInstance, regionalCorridors, selectedHour, activeScenarioId, t]);
 
     // Brief emerald border flash on Active Wind Field card when fresh live data lands
     useEffect(() => {
@@ -734,10 +739,10 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
               </g>
             </svg>
 
-            <div className="leading-snug">
+            <div dir={isRtl ? "rtl" : "ltr"} className="leading-snug">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10.5px] font-medium text-[#94A3B8]">
-                  Active wind field
+                  {t.activeWindField}
                 </span>
                 {isSimulating && (
                   <span
@@ -745,7 +750,7 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
                     className="inline-flex items-center gap-1 rounded border border-[#10B981]/40 bg-[#10B981]/12 px-1.5 py-0.2 text-[9px] font-semibold tracking-wider text-[#10B981] tabular-mono"
                   >
                     <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
-                    UPDATING...
+                    {t.updating}
                   </span>
                 )}
               </div>
@@ -753,11 +758,30 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
                 data-testid="hud-site-label"
                 className="text-[9.5px] font-medium tracking-wider text-[#CBD5E1] tabular-mono"
               >
-                {activeScenarioId
-                  ? `${(CORRIDOR_NODE_LABELS[activeScenarioId] ?? activeScenarioName ?? "CORRIDOR").toUpperCase()} · ${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`
-                  : `CUSTOM PIN · ${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`}
+                {activeScenarioId ? (
+                  <>
+                    <span>
+                      {t.corridors[activeScenarioId]?.tag ??
+                        (CORRIDOR_NODE_LABELS[activeScenarioId] ??
+                          activeScenarioName ??
+                          "CORRIDOR")}
+                    </span>{" "}
+                    ·{" "}
+                    <span dir="ltr">
+                      {lat.toFixed(2)}°N, {lon.toFixed(2)}°E
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>{t.customPin}</span> ·{" "}
+                    <span dir="ltr">
+                      {lat.toFixed(2)}°N, {lon.toFixed(2)}°E
+                    </span>
+                  </>
+                )}
               </div>
               <div
+                dir="ltr"
                 className="text-[12px] font-semibold tabular-mono"
                 style={{ color: windSignalColor }}
               >
@@ -765,17 +789,23 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
                 {windSpeedMs.toFixed(1)} m/s
               </div>
               <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                {incidenceDeg}° normal
-                {meanTempC !== undefined && meanRhPct !== undefined
-                  ? ` · ${meanTempC.toFixed(0)}°C · ${meanRhPct.toFixed(0)}% RH`
-                  : ""}
+                <span dir="ltr">{incidenceDeg}°</span> {t.normalIncidence}
+                {meanTempC !== undefined && meanRhPct !== undefined ? (
+                  <span dir="ltr">
+                    {" "}
+                    · {meanTempC.toFixed(0)}°C · {meanRhPct.toFixed(0)}% RH
+                  </span>
+                ) : (
+                  ""
+                )}
               </div>
               {(windGustMs !== undefined || dustUgm3 !== undefined) && (
                 <div className="mt-1 flex items-center gap-2 border-t border-white/[0.07] pt-1 text-[10px] tabular-mono">
                   {windGustMs !== undefined && (
                     <span data-testid="hud-gusts" className="text-[#94A3B8]">
-                      Gusts{" "}
+                      {t.gusts}{" "}
                       <span
+                        dir="ltr"
                         className={
                           windGustMs >= thresholdUtMs + 3
                             ? "font-semibold text-[#F59E0B]"
@@ -791,8 +821,9 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
                   )}
                   {dustUgm3 !== undefined && (
                     <span data-testid="hud-dust" className="text-[#94A3B8]">
-                      Dust{" "}
+                      {t.dust}{" "}
                       <span
+                        dir="ltr"
                         className={
                           dustUgm3 >= 100
                             ? "font-semibold text-[#F59E0B]"

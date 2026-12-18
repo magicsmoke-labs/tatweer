@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useLanguage } from "../i18n";
 
 export const TUTORIAL_COOKIE_NAME = "sitr_hide_tutorial";
 
@@ -23,31 +24,11 @@ interface OnboardingModalProps {
   onClose: () => void;
 }
 
-const STEPS = [
-  {
-    num: "01",
-    accent: "#10B981",
-    title: "Pick a Corridor or Drop a Pin",
-    body: "Explore Etihad Rail, Liwa date farms, E45 Highway, Al Mirfa Coast, or click anywhere on the Al Dhafra map.",
-  },
-  {
-    num: "02",
-    accent: "#F59E0B",
-    title: "Test a Shamal Storm & Compare Barriers",
-    body: "Flip on the 15 m/s NW Shamal Gust and toggle Compare All 3 Designs to see why the 40% date-palm lattice beats denser or sparser fences.",
-  },
-  {
-    num: "03",
-    accent: "#10B981",
-    title: "Hover Anything for Plain-English Info",
-    body: "Every slider, barrier option, KPI metric, and chart label sweeps away the sand to explain itself on hover.",
-  },
-];
-
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   open,
   onClose,
 }) => {
+  const { isRtl, t } = useLanguage();
   const [dontShowAgain, setDontShowAgain] = useState<boolean>(() =>
     isTutorialHiddenByCookie()
   );
@@ -92,6 +73,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         aria-modal="true"
         aria-labelledby="sitr-onboarding-title"
         data-testid="onboarding-modal"
+        dir={isRtl ? "rtl" : "ltr"}
         onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-[500px] overflow-hidden rounded-md border border-white/[0.12] bg-[#11141B] p-5 shadow-hud-float"
       >
@@ -209,24 +191,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
           <div>
             <div className="inline-flex items-center gap-1.5 rounded border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-0.5 text-[10px] font-medium text-[#10B981] tabular-mono">
-              SITR (سِتْر) · Quick Guide
+              {t.onboardingBadge}
             </div>
             <h2
               id="sitr-onboarding-title"
               className="mt-1.5 text-[16px] font-semibold leading-snug text-[#F3F4F6]"
             >
-              AI-Powered Desert Protection for Al Dhafra
+              {t.onboardingTitle}
             </h2>
             <p className="mt-1 text-[12px] leading-relaxed text-[#94A3B8]">
-              Test circular date-palm sand fences and Ma Hawa solar water
-              stabilization across real desert corridors in 3 steps.
+              {t.onboardingIntro}
             </p>
           </div>
         </div>
 
-        {/* 3 Short Plain-English Steps */}
+        {/* 3 Short Plain-English / Arabic Steps */}
         <ol className="mt-4 space-y-2">
-          {STEPS.map((step) => (
+          {t.steps.map((step) => (
             <li
               key={step.num}
               className="flex items-start gap-3 rounded-md border border-white/[0.07] bg-[#181C26] px-3.5 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
@@ -259,7 +240,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               data-testid="onboarding-dont-show"
               className="h-3.5 w-3.5 cursor-pointer rounded border border-white/20 bg-[#08090C] accent-[#10B981]"
             />
-            <span>Don&apos;t show this again</span>
+            <span>{t.dontShowAgain}</span>
           </label>
 
           <button
@@ -268,7 +249,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             data-testid="onboarding-dismiss-btn"
             className="cursor-pointer rounded border border-[#10B981]/60 bg-[#10B981]/18 px-4 py-1.5 text-[12px] font-semibold text-[#F3F4F6] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] transition-colors hover:bg-[#10B981]/28 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
           >
-            Enter Console
+            {t.enterConsole}
           </button>
         </div>
       </div>

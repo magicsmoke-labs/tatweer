@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useLanguage } from "../i18n";
 import type { HourlyForecastPoint, SimulationResponse } from "../types/simulation";
 import { SandTooltip } from "./SandTooltip";
 
@@ -90,6 +91,7 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
   simulation,
   selectedHour,
 }) => {
+  const { isRtl, t } = useLanguage();
   const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
   const toggleSeries = (key: string) => {
     setHiddenSeries((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -119,21 +121,24 @@ export const HourlyForecastChart: React.FC<HourlyForecastChartProps> = ({
   return (
     <section className="flex flex-col rounded-md border border-[#1E2430] bg-[#11141B] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2.5 px-4 pt-3.5 pb-2.5">
+      <div
+        dir={isRtl ? "rtl" : "ltr"}
+        className="flex flex-wrap items-start justify-between gap-2.5 px-4 pt-3.5 pb-2.5"
+      >
         <div>
           <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
             <SandTooltip
-              title="24-Hour Sand Flux & Wind Forecast"
+              title={t.forecastChartTitle}
               content="Hour-by-hour forecast of blowing sand. Desert sand stays put until wind exceeds ~6 m/s (the humidity-adjusted Bagnold threshold)—amber bars highlight hours when active sand drift occurs."
               underline
             >
               <span data-testid="chart-title-forecast">
-                24-hour sand flux &amp; wind forecast
+                {t.forecastChartTitle}
               </span>
             </SandTooltip>
           </h2>
           <p className="mt-0.5 text-[11px] text-[#94A3B8]">
-            Bagnold cubic saltation (u − uₜ)³ · Amber bars indicate threshold exceedance
+            {t.forecastChartSubtitle}
           </p>
         </div>
 

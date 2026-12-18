@@ -1,4 +1,5 @@
 import React from "react";
+import { useLanguage } from "../i18n";
 import type { SimulationResponse } from "../types/simulation";
 import { SandTooltip } from "./SandTooltip";
 
@@ -11,6 +12,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
   simulation,
   isUpdating = false,
 }) => {
+  const { isRtl, t } = useLanguage();
   const kpis = simulation?.kpis;
   const isOptimal = simulation?.site.design_id === "cross_lattice";
   const valueFadeClass = isUpdating
@@ -19,6 +21,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
 
   return (
     <section
+      dir={isRtl ? "rtl" : "ltr"}
       aria-label="Key Protection Metrics"
       className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${valueFadeClass}`}
     >
@@ -26,15 +29,16 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
-            title="Annual Sand Blocked"
-            content="Tonnes of wind-blown desert sand intercepted each year before it can foul rail tracks, bury highway lanes, or encroach on date farms."
+            title={t.tooltips.sandBlockedTitle}
+            content={t.tooltips.sandBlockedBody}
             preferredSide="bottom"
             underline
           >
-            <span data-testid="kpi-label-sand-blocked">Sand blocked</span>
+            <span data-testid="kpi-label-sand-blocked">{t.sandBlocked}</span>
           </SandTooltip>
         </div>
         <div
+          dir="ltr"
           className="mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
           data-testid="kpi-sand-blocked"
         >
@@ -46,8 +50,9 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
           <span className="text-[13px] font-normal text-[#64748B]">t/yr</span>
         </div>
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-          <span className="truncate">Capture efficiency</span>
+          <span className="truncate">{t.captureEfficiency}</span>
           <span
+            dir="ltr"
             className={`shrink-0 font-medium tabular-mono ${
               isOptimal ? "text-[#10B981]" : "text-[#F59E0B]"
             }`}
@@ -61,15 +66,16 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
-            title="Palm Waste Repurposed"
-            content="Tonnes of dry pruned Al Dhafra date-palm fronds upcycled into protective lattice panels instead of being burned or landfilled."
+            title={t.tooltips.palmWasteTitle}
+            content={t.tooltips.palmWasteBody}
             preferredSide="bottom"
             underline
           >
-            <span>Palm waste repurposed</span>
+            <span>{t.palmWasteRepurposed}</span>
           </SandTooltip>
         </div>
         <div
+          dir="ltr"
           className="mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
           data-testid="kpi-palm-waste"
         >
@@ -77,8 +83,11 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
           <span className="text-[13px] font-normal text-[#64748B]">t</span>
         </div>
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-          <span className="truncate">Date palms pruned</span>
-          <span className="shrink-0 font-medium text-[#CBD5E1] tabular-mono">
+          <span className="truncate">{t.datePalmsPruned}</span>
+          <span
+            dir="ltr"
+            className="shrink-0 font-medium text-[#CBD5E1] tabular-mono"
+          >
             {kpis ? kpis.equivalent_palms_pruned.toLocaleString() : "—"}
           </span>
         </div>
@@ -88,22 +97,26 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
-            title="Clearing Cost & CO₂ Saved"
-            content="Estimated annual savings in bulldozer/haulage sand-clearing maintenance (AED) plus diesel and agricultural frond-burning emissions avoided (kg CO₂)."
+            title={t.tooltips.costSavedTitle}
+            content={t.tooltips.costSavedBody}
             underline
           >
-            <span>Clearing cost &amp; CO₂ saved</span>
+            <span>{t.clearingCostSaved}</span>
           </SandTooltip>
         </div>
         <div
+          dir="ltr"
           className="mt-2 flex items-baseline gap-1.5 text-[24px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
           data-testid="kpi-cost-saved"
         >
           {kpis ? `AED ${Math.round(kpis.cost_saved_aed).toLocaleString()}` : "—"}
         </div>
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-          <span className="truncate">CO₂ avoided</span>
-          <span className="shrink-0 font-medium text-[#10B981] tabular-mono">
+          <span className="truncate">{t.co2Avoided}</span>
+          <span
+            dir="ltr"
+            className="shrink-0 font-medium text-[#10B981] tabular-mono"
+          >
             {kpis
               ? `${Math.round(kpis.co2_avoided_kg).toLocaleString()} kg`
               : "—"}
@@ -115,16 +128,17 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
-            title="Leeward Sheltered Zone"
-            content="Meters of calm, protected ground stretching downwind behind the fence where wind slows enough for blowing sand to settle and native shrubs to root."
+            title={t.tooltips.shelteredZoneTitle}
+            content={t.tooltips.shelteredZoneBody}
             underline
           >
             <span data-testid="kpi-label-sheltered-zone">
-              Leeward sheltered zone
+              {t.leewardShelteredZone}
             </span>
           </SandTooltip>
         </div>
         <div
+          dir="ltr"
           className={`mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight tabular-mono ${
             isOptimal ? "text-[#10B981]" : "text-[#F59E0B]"
           }`}
@@ -133,8 +147,9 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
           {kpis ? `${kpis.sheltered_zone_m.toFixed(1)} m` : "—"}
         </div>
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-          <span className="truncate">Downwind reach</span>
+          <span className="truncate">{t.downwindReach}</span>
           <span
+            dir="ltr"
             className={`shrink-0 font-medium tabular-mono ${
               isOptimal ? "text-[#10B981]" : "text-[#CBD5E1]"
             }`}

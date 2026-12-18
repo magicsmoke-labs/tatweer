@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useLanguage } from "../i18n";
 import type { BarrierDesignPreset, SimulationResponse } from "../types/simulation";
 import { SandTooltip } from "./SandTooltip";
 
@@ -89,6 +90,7 @@ export const DownwindProfileChart: React.FC<DownwindProfileChartProps> = ({
   simulation,
   activeDesign,
 }) => {
+  const { isRtl, t } = useLanguage();
   const [compareAll, setCompareAll] = useState<boolean>(false);
   const [compareMetric, setCompareMetric] = useState<"velocity" | "deposition">(
     "velocity"
@@ -146,17 +148,18 @@ export const DownwindProfileChart: React.FC<DownwindProfileChartProps> = ({
   return (
     <section className="flex flex-col rounded-md border border-[#1E2430] bg-[#11141B] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2.5 px-4 pt-3.5 pb-2.5">
+      <div
+        dir={isRtl ? "rtl" : "ltr"}
+        className="flex flex-wrap items-start justify-between gap-2.5 px-4 pt-3.5 pb-2.5"
+      >
         <div>
           <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
             <SandTooltip
-              title="Downwind Aerodynamic Wake (−5H to +20H)"
+              title={t.wakeChartTitle}
               content="Side-view slice of wind speed from 5 fence-heights upwind (−5H) to 20 fence-heights downwind (+20H). A wider, smoother dip in the green curve means longer-distance sand protection."
               underline
             >
-              <span data-testid="chart-title-wake">
-                Downwind aerodynamic wake (−5H to +20H)
-              </span>
+              <span data-testid="chart-title-wake">{t.wakeChartTitle}</span>
             </SandTooltip>
           </h2>
           <p className="mt-0.5 text-[11px] text-[#94A3B8]">
@@ -210,7 +213,7 @@ export const DownwindProfileChart: React.FC<DownwindProfileChartProps> = ({
                 : "border-white/[0.08] bg-[#181C26] text-[#F3F4F6] hover:border-[#10B981]/50 hover:bg-[#202634]"
             }`}
           >
-            {compareAll ? "Comparing all 3 designs" : "Compare all 3 designs"}
+            {compareAll ? t.comparingAll3 : t.compareAll3}
           </button>
         </div>
       </div>

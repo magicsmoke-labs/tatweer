@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useLanguage } from "../i18n";
 import type { RegionalCorridorStatus, RiskLevel } from "../types/simulation";
 
 interface ThreatFeedProps {
@@ -42,6 +43,7 @@ export const ThreatFeed: React.FC<ThreatFeedProps> = ({
   onRecenter,
   onOverview,
 }) => {
+  const { isRtl, t } = useLanguage();
   const [collapsed, setCollapsed] = useState(false);
 
   const ranked = [...corridors]
@@ -74,7 +76,10 @@ export const ThreatFeed: React.FC<ThreatFeedProps> = ({
       aria-label="Active Threat Feed"
       className="pointer-events-none absolute left-3.5 top-[60px] z-20 flex w-[285px] max-w-[calc(100vw-28px)] flex-col items-start gap-2"
     >
-      <div className="pointer-events-auto w-full overflow-hidden rounded-md border border-white/[0.08] bg-[#0B0D12]/85 backdrop-blur-md shadow-hud-float">
+      <div
+        dir={isRtl ? "rtl" : "ltr"}
+        className="pointer-events-auto w-full overflow-hidden rounded-md border border-white/[0.08] bg-[#0B0D12]/85 backdrop-blur-md shadow-hud-float"
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-3 py-2">
           <div className="flex items-center gap-2">
@@ -85,11 +90,14 @@ export const ThreatFeed: React.FC<ThreatFeedProps> = ({
             />
             <div>
               <h2 className="text-[12px] font-semibold leading-tight text-[#F3F4F6]">
-                Active Threat Feed
+                {t.activeThreatFeed}
               </h2>
               <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                {activeTimeLabel} GST · {activeThreats}/{corridors.length || 4}{" "}
-                mobilizing
+                <span dir="ltr">{activeTimeLabel} GST</span> ·{" "}
+                <span dir="ltr">
+                  {activeThreats}/{corridors.length || 4}
+                </span>{" "}
+                {t.mobilizing}
               </div>
             </div>
           </div>
@@ -111,19 +119,20 @@ export const ThreatFeed: React.FC<ThreatFeedProps> = ({
           <div className="divide-y divide-white/[0.06]">
             {ranked.length === 0 ? (
               <div className="px-3 py-4 text-[11px] text-[#94A3B8] tabular-mono">
-                Loading Al Dhafra sectors...
+                {t.loadingSectors}
               </div>
             ) : (
               ranked.map(({ corridor, hourData }) => {
                 const isSelected = activeScenarioId === corridor.id;
                 const risk = hourData?.risk_level ?? "LOW";
+                const cMeta = t.corridors[corridor.id];
                 return (
                   <button
                     key={corridor.id}
                     type="button"
                     onClick={() => onSelectCorridor(corridor.id)}
                     data-testid={`threat-row-${corridor.id}`}
-                    className={`w-full cursor-pointer px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981] ${
+                    className={`w-full cursor-pointer px-3 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#10B981] ${
                       isSelected
                         ? "bg-[#10B981]/12"
                         : "hover:bg-[#181C26]/80"
@@ -136,11 +145,11 @@ export const ThreatFeed: React.FC<ThreatFeedProps> = ({
                             <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
                           )}
                           <span className="truncate text-[12px] font-medium text-[#F3F4F6]">
-                            {corridor.short_name}
+                            {cMeta?.short ?? corridor.short_name}
                           </span>
                         </div>
                         <div className="mt-0.5 text-[10px] text-[#94A3B8]">
-                          {corridor.category}
+                          {cMeta?.category ?? corridor.category}
                         </div>
                       </div>
                       <span
@@ -149,11 +158,14 @@ export const ThreatFeed: React.FC<ThreatFeedProps> = ({
                           risk
                         )}`}
                       >
-                        {risk}
+                        {t.risks[risk]}
                       </span>
                     </div>
 
-                    <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#CBD5E1] tabular-mono">
+                    <div
+                      dir="ltr"
+                      className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#CBD5E1] tabular-mono"
+                    >
                       <span>
                         {(hourData?.wind_speed_ms ?? 0).toFixed(1)} m/s
                         <span className="text-[#64748B]"> · u⊥ </span>
@@ -218,7 +230,7 @@ export const ThreatFeed: React.FC<ThreatFeedProps> = ({
           title="Zoom out to full Al Dhafra regional overview"
           className="cursor-pointer border-l border-white/[0.07] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] transition-colors hover:bg-[#181C26] hover:text-[#F3F4F6]"
         >
-          Al Dhafra
+          {t.alDhafraOverview}
         </button>
       </div>
     </aside>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLanguage } from "../i18n";
 
 interface SandTooltipProps {
   title?: string;
@@ -27,6 +28,7 @@ export const SandTooltip: React.FC<SandTooltipProps> = ({
   className = "",
   children,
 }) => {
+  const { isRtl } = useLanguage();
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<TooltipCoords>({
     top: 0,
@@ -152,7 +154,10 @@ export const SandTooltip: React.FC<SandTooltipProps> = ({
             </div>
 
             {/* Progressive wind-swept left-to-right text reveal */}
-            <div className="sand-reveal-text relative z-10">
+            <div
+              dir={isRtl ? "rtl" : "ltr"}
+              className="sand-reveal-text relative z-10"
+            >
               {title && (
                 <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#F3F4F6]">
                   <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
