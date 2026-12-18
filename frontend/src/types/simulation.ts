@@ -67,22 +67,51 @@ export interface DownwindPoint {
   control_deposition: number;
 }
 
+export type DataSourceFlag = "LIVE_OPEN_METEO" | "OFFLINE_CACHE";
+export type AwgMode = "HARVESTING" | "SOLAR CHARGING / STANDBY";
+
+export interface BioStabilizationData {
+  daily_water_yield_l: number;
+  optimal_harvest_window: string;
+  current_awg_mode: AwgMode;
+  solar_charge_kwh: number;
+  native_saplings_sustained: number;
+  water_tanker_trips_avoided_yr: number;
+  sheltered_et0_reduction_pct: number;
+  daily_et0_mm: number;
+  deployed_awg_skids: number;
+  hourly_awg_mode: AwgMode[];
+  hourly_awg_yield_l: number[];
+  hourly_dust_ugm3: number[];
+  hourly_gusts_ms: number[];
+  hourly_solar_wm2: number[];
+  hourly_et0_mm: number[];
+}
+
 export interface HourlyForecastPoint {
   hour_index: number;
   time_label: string;
   timestamp: string;
   wind_speed_ms: number;
+  wind_gusts_ms?: number;
   wind_dir_deg: number;
   u_perp_ms: number;
   threshold_ut_ms: number;
   temperature_c: number;
   relative_humidity_pct: number;
+  dew_point_c?: number;
+  shortwave_radiation_wm2?: number;
+  et0_mm?: number;
+  dust_ugm3?: number;
+  awg_mode?: AwgMode;
+  awg_yield_l_h?: number;
   exceeds_threshold: boolean;
   unmitigated_flux_kg_m_h: number;
   residual_flux_kg_m_h: number;
 }
 
 export interface SimulationResponse {
+  data_source: DataSourceFlag;
   site: {
     lat: number;
     lon: number;
@@ -130,6 +159,7 @@ export interface SimulationResponse {
     species_mix: string;
     stabilization_months: number;
   };
+  bio_stabilization?: BioStabilizationData;
   bom_spec: {
     recommended_post_spacing_m: number;
     total_structural_posts: number;
@@ -148,9 +178,13 @@ export interface RegionalCorridorHour {
   hour_index: number;
   time_label: string;
   wind_speed_ms: number;
+  wind_gusts_ms?: number;
   wind_dir_deg: number;
   u_perp_ms: number;
   threshold_ut_ms: number;
+  relative_humidity_pct?: number;
+  dust_ugm3?: number;
+  awg_mode?: AwgMode;
   perp_flux_kg_m_h: number;
   risk_level: RiskLevel;
 }
@@ -174,6 +208,7 @@ export interface RegionalCorridorStatus {
 
 export interface RegionalStatusResponse {
   source: "live" | "offline_cache" | "shamal_override";
+  data_source: DataSourceFlag;
   is_live: boolean;
   shamal_override: boolean;
   hours: string[];

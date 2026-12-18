@@ -30,6 +30,8 @@ DRY_FROND_KG_PER_PALM_YR = 18.0
 
 # Ma Hawa decentralized solar AWG unit capacity (L/day)
 MA_HAWA_AWG_UNIT_L_DAY = 1000
+AWG_RH_THRESHOLD_PCT = 45.0
+DESERT_TANKER_CAPACITY_L = 10_000.0
 
 # Two-scale wake model parameters calibrated to porous windbreak wind-tunnel data
 # (Dong et al., 2007; Cornelis & Gabriels, 2005)
@@ -256,6 +258,123 @@ def compute_ma_hawa_restoration(
     }
 
 
+def _find_optimal_harvest_window(harvest_flags: list[bool]) -> str:
+    """Find the longest contiguous circular window (wrapping midnight) where RH >= 45%."""
+    n = len(harvest_flags)
+    if n == 0 or not any(harvest_flags):
+        return "Standby — Low Humidity"
+    if all(harvest_flags):
+        return "00:00 – 23:00 GST (RH ≥ 45%)"
+
+    doubled = harvest_flags + harvest_flags
+    best_len = 0
+    best_start = 0
+    cur_len = 0
+    cur_start = 0
+    for idx, active in enumerate(doubled):
+        if active:
+            if cur_len == 0:
+                cur_start = idx
+            cur_len += 1
+            if cur_len > best_len and cur_len <= n:
+                best_len = cur_len
+                best_start = cur_start
+        else:
+            cur_len = 0
+
+    start_h = best_start % n
+    end_h = (best_start + best_len - 1) % n
+    return f"{start_h:02d}:00 – {end_h:02d}:00 GST (RH ≥ 45%)"
+
+
+def compute_bio_stabilization(
+    raw_hours: list[dict[str, Any]],
+    corridor_length_m: float,
+    sheltered_zone_m: float,
+    sheltered_zone_h: float,
+) -> dict[str, Any]:
+    """Compute physics-honest hourly Ma Hawa AWG condensation, solar charge, and ET0 flora loop."""
+    deployed_skids = max(1, round(corridor_length_m / 1200.0)) if sheltered_zone_m > 0.0 else 0
+    microclimate_boost = 1.0 + 0.14 * min(1.0, sheltered_zone_h / 15.0)
+    et0_shelter_reduction = 0.28 * min(1.0, sheltered_zone_h / 15.0)
+
+    hourly_awg_mode: list[str] = []
+    hourly_awg_yield_l: list[float] = []
+    hourly_dust_ugm3: list[float] = []
+    hourly_gusts_ms: list[float] = []
+    hourly_solar_wm2: list[float] = []
+    hourly_et0_mm: list[float] = []
+    harvest_flags: list[bool] = []
+    total_solar_kwh = 0.0
+
+    for h in raw_hours:
+        rh_pct = float(h.get("relative_humidity_pct", 40.0))
+        dew_c = float(h.get("dew_point_c", 10.0))
+        solar_wm2 = max(0.0, float(h.get("shortwave_radiation_wm2", 0.0)))
+        et0_mm = max(0.0, float(h.get("et0_mm", 0.15)))
+        dust_ugm3 = max(0.0, float(h.get("dust_ugm3", 60.0)))
+        gust_ms = max(0.0, float(h.get("wind_gusts_ms", float(h["wind_speed_ms"]) * 1.4)))
+
+        is_harvesting = rh_pct >= AWG_RH_THRESHOLD_PCT and deployed_skids > 0
+        harvest_flags.append(is_harvesting)
+
+        if is_harvesting:
+            mode = "HARVESTING"
+            rh_excess = max(0.05, (rh_pct - 42.0) / 58.0)
+            dew_factor = max(0.35, min(1.35, (dew_c + 2.0) / 16.0))
+            yield_l_h = round(42.0 * rh_excess * dew_factor * microclimate_boost * deployed_skids, 2)
+        else:
+            mode = "SOLAR CHARGING / STANDBY"
+            yield_l_h = 0.0
+
+        # 18 m2 solar PV canopy per Ma Hawa skid (20.5% panel eff, 85% desert thermal derate)
+        pv_skids = max(1, deployed_skids)
+        total_solar_kwh += (solar_wm2 / 1000.0) * (18.0 * pv_skids) * 0.205 * 0.85
+
+        hourly_awg_mode.append(mode)
+        hourly_awg_yield_l.append(yield_l_h)
+        hourly_dust_ugm3.append(round(dust_ugm3, 1))
+        hourly_gusts_ms.append(round(gust_ms, 2))
+        hourly_solar_wm2.append(round(solar_wm2, 1))
+        hourly_et0_mm.append(round(et0_mm, 3))
+
+    daily_water_yield_l = round(sum(hourly_awg_yield_l), 1)
+    solar_charge_kwh = round(total_solar_kwh, 1)
+    daily_et0_mm = round(max(1.5, min(10.0, sum(hourly_et0_mm))), 2)
+    sheltered_et0_mm = daily_et0_mm * (1.0 - et0_shelter_reduction)
+
+    # Drought-adapted native UAE sapling (Ghaf / saltbush) Kc=0.28 across 0.85 m2 drip basin
+    sapling_demand_l_day = max(0.65, sheltered_et0_mm * 0.28 * 0.85)
+    native_saplings_sustained = (
+        int(round(daily_water_yield_l / sapling_demand_l_day))
+        if sheltered_zone_m > 0.0 and daily_water_yield_l > 0.0
+        else 0
+    )
+    tanker_trips_avoided_yr = round((daily_water_yield_l * 365.0) / DESERT_TANKER_CAPACITY_L)
+    optimal_window = _find_optimal_harvest_window(harvest_flags)
+
+    # Representative current mode (uses hour 13 midday baseline; frontend also indexes hourly_awg_mode[selectedHour])
+    current_mode = hourly_awg_mode[13] if len(hourly_awg_mode) > 13 else (hourly_awg_mode[0] if hourly_awg_mode else "SOLAR CHARGING / STANDBY")
+
+    return {
+        "daily_water_yield_l": daily_water_yield_l,
+        "optimal_harvest_window": optimal_window,
+        "current_awg_mode": current_mode,
+        "solar_charge_kwh": solar_charge_kwh,
+        "native_saplings_sustained": native_saplings_sustained,
+        "water_tanker_trips_avoided_yr": tanker_trips_avoided_yr,
+        "sheltered_et0_reduction_pct": round(et0_shelter_reduction * 100.0, 1),
+        "daily_et0_mm": daily_et0_mm,
+        "deployed_awg_skids": deployed_skids,
+        "hourly_awg_mode": hourly_awg_mode,
+        "hourly_awg_yield_l": hourly_awg_yield_l,
+        "hourly_dust_ugm3": hourly_dust_ugm3,
+        "hourly_gusts_ms": hourly_gusts_ms,
+        "hourly_solar_wm2": hourly_solar_wm2,
+        "hourly_et0_mm": hourly_et0_mm,
+    }
+
+
 def run_simulation(
     lat: float,
     lon: float,
@@ -288,7 +407,14 @@ def run_simulation(
     active_saltation_hours = 0
 
     raw_hours = weather_bundle["hourly"]
-    for h in raw_hours:
+    bio_stabilization = compute_bio_stabilization(
+        raw_hours=raw_hours,
+        corridor_length_m=corridor_length_m,
+        sheltered_zone_m=sheltered_zone_m,
+        sheltered_zone_h=sheltered_zone_h,
+    )
+
+    for idx, h in enumerate(raw_hours):
         wind_speed = float(h["wind_speed_ms"])
         wind_dir = float(h["wind_dir_deg"])
         temp_c = float(h["temperature_c"])
@@ -310,11 +436,18 @@ def run_simulation(
                 "time_label": h["time_label"],
                 "timestamp": h["timestamp"],
                 "wind_speed_ms": round(wind_speed, 2),
+                "wind_gusts_ms": bio_stabilization["hourly_gusts_ms"][idx],
                 "wind_dir_deg": round(wind_dir, 1),
                 "u_perp_ms": u_perp,
                 "threshold_ut_ms": u_t,
                 "temperature_c": temp_c,
                 "relative_humidity_pct": rh_pct,
+                "dew_point_c": float(h.get("dew_point_c", 10.0)),
+                "shortwave_radiation_wm2": bio_stabilization["hourly_solar_wm2"][idx],
+                "et0_mm": bio_stabilization["hourly_et0_mm"][idx],
+                "dust_ugm3": bio_stabilization["hourly_dust_ugm3"][idx],
+                "awg_mode": bio_stabilization["hourly_awg_mode"][idx],
+                "awg_yield_l_h": bio_stabilization["hourly_awg_yield_l"][idx],
                 "exceeds_threshold": exceeds,
                 "unmitigated_flux_kg_m_h": unmitigated_flux,
                 "residual_flux_kg_m_h": residual_flux,
@@ -387,7 +520,15 @@ def run_simulation(
 
     polyline = build_corridor_polyline(lat, lon, corridor_bearing_deg, corridor_length_m)
 
+    data_source = str(
+        weather_bundle.get(
+            "data_source",
+            "LIVE_OPEN_METEO" if weather_bundle.get("is_live") else "OFFLINE_CACHE",
+        )
+    )
+
     return {
+        "data_source": data_source,
         "site": {
             "lat": round(lat, 5),
             "lon": round(lon, 5),
@@ -425,6 +566,7 @@ def run_simulation(
         },
         "design_comparison_sheltered_h": sheltered_h_map,
         "ma_hawa": ma_hawa,
+        "bio_stabilization": bio_stabilization,
         "bom_spec": {
             "recommended_post_spacing_m": post_spacing,
             "total_structural_posts": total_posts,
@@ -531,9 +673,16 @@ def evaluate_regional_status(
                     "hour_index": int(h["hour_index"]),
                     "time_label": str(h["time_label"]),
                     "wind_speed_ms": wind_speed,
+                    "wind_gusts_ms": round(
+                        max(wind_speed, float(h.get("wind_gusts_ms", wind_speed * 1.4))),
+                        2,
+                    ),
                     "wind_dir_deg": wind_dir,
                     "u_perp_ms": u_perp,
                     "threshold_ut_ms": u_t,
+                    "relative_humidity_pct": round(rh_pct, 1),
+                    "dust_ugm3": round(float(h.get("dust_ugm3", 60.0)), 1),
+                    "awg_mode": "HARVESTING" if rh_pct >= AWG_RH_THRESHOLD_PCT else "SOLAR CHARGING / STANDBY",
                     "perp_flux_kg_m_h": perp_flux,
                     "risk_level": risk,
                 }
@@ -575,6 +724,7 @@ def evaluate_regional_status(
 
     return {
         "source": resolved_source,
+        "data_source": "LIVE_OPEN_METEO" if (any_live and not shamal_override) else "OFFLINE_CACHE",
         "is_live": any_live and not shamal_override,
         "shamal_override": shamal_override,
         "hours": hours_labels,

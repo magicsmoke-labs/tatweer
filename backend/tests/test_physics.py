@@ -197,3 +197,42 @@ def test_regional_status_endpoint_live_and_shamal() -> None:
     assert any(
         c["peak_risk_level"] in {"HIGH", "CRITICAL"} for c in shamal_data["corridors"]
     )
+    assert live_data["data_source"] in {"LIVE_OPEN_METEO", "OFFLINE_CACHE"}
+    assert shamal_data["data_source"] in {"LIVE_OPEN_METEO", "OFFLINE_CACHE"}
+
+
+def test_bio_stabilization_physics_honest_awg_and_extended_telemetry() -> None:
+    cache_weather = weather.load_offline_cache()
+    assert cache_weather["data_source"] == "OFFLINE_CACHE"
+
+    sim = physics.run_simulation(
+        lat=23.9680,
+        lon=53.3100,
+        corridor_bearing_deg=72.0,
+        corridor_length_m=5000.0,
+        barrier_height_m=1.5,
+        design_id="cross_lattice",
+        weather_bundle=cache_weather,
+        ma_hawa_enabled=True,
+        scenario_id="etihad_rail",
+    )
+
+    assert sim["data_source"] == "OFFLINE_CACHE"
+    bio = sim["bio_stabilization"]
+    assert bio["daily_water_yield_l"] > 0.0
+    assert bio["solar_charge_kwh"] > 0.0
+    assert bio["native_saplings_sustained"] > 0
+    assert bio["water_tanker_trips_avoided_yr"] > 0
+    assert "GST" in bio["optimal_harvest_window"]
+    assert len(bio["hourly_dust_ugm3"]) == 24
+    assert len(bio["hourly_gusts_ms"]) == 24
+    assert len(bio["hourly_awg_mode"]) == 24
+
+    # Humid pre-dawn hour (04:00 -> RH=66% >= 45%) must actively harvest
+    assert bio["hourly_awg_mode"][4] == "HARVESTING"
+    assert bio["hourly_awg_yield_l"][4] > 0.0
+
+    # Dry midday desert heat (13:00 -> RH=21% < 45%) must honestly report standby
+    assert bio["hourly_awg_mode"][13] == "SOLAR CHARGING / STANDBY"
+    assert bio["hourly_awg_yield_l"][13] == 0.0
+    assert bio["hourly_solar_wm2"][13] > 500.0

@@ -144,6 +144,26 @@ export function exportSiteSpecCsv(
     ["Native Desert Shrubs Irrigated (count)", sim.ma_hawa.native_shrubs_supported],
     ["Recommended Ma Hawa Solar AWG Units (1000 L/day)", sim.ma_hawa.recommended_awg_units],
     ["Native Stabilization Species", sim.ma_hawa.species_mix],
+    [
+      "Bio-Stabilization AWG Water Yield (L/day)",
+      sim.bio_stabilization?.daily_water_yield_l ?? sim.ma_hawa.liters_per_day,
+    ],
+    [
+      "Optimal Night Harvest Window",
+      sim.bio_stabilization?.optimal_harvest_window ?? "—",
+    ],
+    [
+      "Solar Bank Charge (kWh/day)",
+      sim.bio_stabilization?.solar_charge_kwh ?? 0,
+    ],
+    [
+      "Native Saplings Sustained (Live ET0)",
+      sim.bio_stabilization?.native_saplings_sustained ?? 0,
+    ],
+    [
+      "Water Tanker Trips Avoided (/yr)",
+      sim.bio_stabilization?.water_tanker_trips_avoided_yr ?? 0,
+    ],
   ];
 
   const csv = [

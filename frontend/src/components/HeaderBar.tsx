@@ -1,10 +1,15 @@
 import React from "react";
-import type { SectorStatus, SimulationResponse } from "../types/simulation";
+import type {
+  DataSourceFlag,
+  SectorStatus,
+  SimulationResponse,
+} from "../types/simulation";
 import { SandTooltip } from "./SandTooltip";
 
 interface HeaderBarProps {
   simulation: SimulationResponse | null;
   loading: boolean;
+  dataSource: DataSourceFlag;
   sectorStatus: SectorStatus;
   peakRegionalWindMs: number;
   shamalOverride: boolean;
@@ -17,6 +22,7 @@ interface HeaderBarProps {
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   simulation,
   loading,
+  dataSource,
   sectorStatus,
   peakRegionalWindMs,
   shamalOverride,
@@ -25,6 +31,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onExportJson,
   onOpenGuide,
 }) => {
+  const isLiveTelemetry = dataSource === "LIVE_OPEN_METEO" && !shamalOverride;
   const isAlert = sectorStatus === "SHAMAL ALERT" || shamalOverride;
   const isElevated = sectorStatus === "ELEVATED";
 
@@ -78,6 +85,36 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
       {/* Center Live Regional Status & Weather Regime Switch */}
       <div className="flex items-center gap-2">
+        <SandTooltip
+          title={
+            isLiveTelemetry
+              ? "Live Open-Meteo Telemetry"
+              : "Offline Climatology / Simulated Cache"
+          }
+          content={
+            isLiveTelemetry
+              ? "Streaming real-time hourly wind, gusts, dew point, solar irradiance, ET₀ evapotranspiration, and suspended desert dust (µg/m³) from Open-Meteo."
+              : "Using serverless Al Dhafra fallback climatology or Shamal storm stress-test profile."
+          }
+          preferredSide="bottom"
+        >
+          <div
+            data-testid="data-source-pill"
+            className={`hidden cursor-help items-center gap-1.5 rounded border px-2 py-1 text-[10px] font-semibold tracking-wider tabular-mono lg:flex ${
+              isLiveTelemetry
+                ? "border-[#10B981]/35 bg-[#10B981]/10 text-[#10B981]"
+                : "border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#F59E0B]"
+            }`}
+          >
+            <span
+              className={`inline-block h-1.5 w-1.5 rounded-full ${
+                isLiveTelemetry ? "animate-pulse bg-[#10B981]" : "bg-[#F59E0B]"
+              }`}
+            />
+            <span>{isLiveTelemetry ? "LIVE TELEMETRY" : "CACHED"}</span>
+          </div>
+        </SandTooltip>
+
         <div
           data-testid="regional-sector-status"
           className={`flex items-center gap-2 rounded border px-2.5 py-1 text-[11px] font-semibold tracking-wider tabular-mono ${statusPillTone}`}

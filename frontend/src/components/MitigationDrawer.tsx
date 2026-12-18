@@ -330,84 +330,200 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
           selectedHour={selectedHour}
         />
 
-        {/* Ma Hawa AWG Restoration & Site BOM Spec */}
+        {/* Unified Bio-Stabilization Loop (Palm Barrier + Ma Hawa AWG) & Site BOM Spec */}
         {simulation && (
           <section className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
-              <div>
-                <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
-                  <SandTooltip
-                    title="Ma Hawa AWG Bio-Stabilization"
-                    content="Phase-2 living desert shield: once the palm-frond lattice calms the wind, Ma Hawa solar atmospheric water generators drip-irrigate native Ghaf, Arta, and Rimth shrubs until deep roots lock the sand permanently."
-                    underline
-                  >
-                    <span>Ma Hawa AWG &amp; site spec</span>
-                  </SandTooltip>
-                </h2>
-                <p className="mt-0.5 text-[11px] text-[#94A3B8]">
-                  Native Ghaf, Arta &amp; Rimth root stabilization
-                </p>
-              </div>
-              <span
-                className={`rounded border px-2 py-0.5 text-[10.5px] font-medium tabular-mono ${
-                  maHawaEnabled
-                    ? "border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]"
-                    : "border-white/[0.08] bg-[#181C26] text-[#94A3B8]"
-                }`}
-              >
-                {maHawaEnabled
-                  ? `${simulation.ma_hawa.stabilization_months} mo root lock`
-                  : "AWG paused"}
-              </span>
-            </div>
+            {(() => {
+              const bio = simulation.bio_stabilization;
+              const hourForecast = simulation.hourly_forecast[selectedHour];
+              const hourAwgMode =
+                bio?.hourly_awg_mode[selectedHour] ??
+                bio?.current_awg_mode ??
+                "SOLAR CHARGING / STANDBY";
+              const hourAwgYield = bio?.hourly_awg_yield_l[selectedHour] ?? 0;
+              const hourRh = hourForecast?.relative_humidity_pct ?? simulation.weather_meta.mean_rh_pct;
+              const hourSolar = bio?.hourly_solar_wm2[selectedHour] ?? 0;
+              const isHarvesting = hourAwgMode === "HARVESTING";
 
-            {maHawaEnabled ? (
-              <div
-                className="mt-3 grid grid-cols-3 gap-2"
-                data-testid="ma-hawa-panel"
-              >
-                <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
-                  <div className="text-[10.5px] text-[#94A3B8]">Freshwater</div>
-                  <div className="mt-0.5 text-[15px] font-semibold text-[#10B981] tabular-mono">
-                    {Math.round(
-                      simulation.ma_hawa.liters_per_day
-                    ).toLocaleString()}
+              return (
+                <>
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+                    <div>
+                      <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
+                        <SandTooltip
+                          title="Closed-Loop Bio-Stabilization"
+                          content="Palm barrier shelters the leeward zone → Solar Ma Hawa AWG harvests nighttime moisture → Zero-groundwater drip sustains native Ghaf & saltbush to permanently lock the dune."
+                          underline
+                        >
+                          <span>Bio-Stabilization Loop</span>
+                        </SandTooltip>
+                      </h2>
+                      <p className="mt-0.5 text-[11px] leading-snug text-[#94A3B8]">
+                        Palm barrier shelters leeward zone → Solar AWG harvests
+                        night moisture → Native roots lock the dune.
+                      </p>
+                    </div>
+
+                    {maHawaEnabled ? (
+                      <span
+                        data-testid="awg-mode-badge"
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-0.5 text-[10px] font-semibold tracking-wider tabular-mono ${
+                          isHarvesting
+                            ? "border-[#10B981]/45 bg-[#10B981]/14 text-[#10B981]"
+                            : "border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-1.5 w-1.5 rounded-full ${
+                            isHarvesting ? "bg-[#10B981]" : "bg-[#F59E0B]"
+                          }`}
+                        />
+                        {hourAwgMode}
+                      </span>
+                    ) : (
+                      <span className="rounded border border-white/[0.08] bg-[#181C26] px-2 py-0.5 text-[10px] font-medium text-[#94A3B8] tabular-mono">
+                        AWG PAUSED
+                      </span>
+                    )}
                   </div>
-                  <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                    L/day
-                  </div>
-                </div>
-                <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
-                  <div className="text-[10.5px] text-[#94A3B8]">Shrubs</div>
-                  <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
-                    {simulation.ma_hawa.native_shrubs_supported.toLocaleString()}
-                  </div>
-                  <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                    {simulation.ma_hawa.shrub_rows} rows
-                  </div>
-                </div>
-                <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
-                  <div className="text-[10.5px] text-[#94A3B8]">AWG skids</div>
-                  <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
-                    {simulation.ma_hawa.recommended_awg_units}
-                  </div>
-                  <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                    × 1,000 L/d
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-3 flex items-center justify-between rounded border border-white/[0.06] bg-[#181C26]/70 px-3 py-2 text-[11.5px] text-[#94A3B8]">
-                <span>Ma Hawa irrigation paused.</span>
-                <button
-                  type="button"
-                  onClick={() => onToggleMaHawa(true)}
-                  className="cursor-pointer font-medium text-[#10B981] hover:underline"
-                >
-                  Enable AWG
-                </button>
-              </div>
-            )}
+
+                  {maHawaEnabled && bio ? (
+                    <div
+                      className="mt-3 space-y-2.5"
+                      data-testid="bio-stabilization-card"
+                    >
+                      {/* Live Hour Telemetry Line */}
+                      <div className="flex items-center justify-between rounded border border-white/[0.06] bg-[#08090C] px-2.5 py-1.5 text-[10.5px] tabular-mono">
+                        <span className="text-[#94A3B8]">
+                          {hourForecast?.time_label ?? `${String(selectedHour).padStart(2, "0")}:00`} GST · RH{" "}
+                          <span
+                            className={
+                              hourRh >= 45
+                                ? "font-semibold text-[#10B981]"
+                                : "font-semibold text-[#F59E0B]"
+                            }
+                          >
+                            {Math.round(hourRh)}%
+                          </span>
+                        </span>
+                        <span className="text-[#CBD5E1]">
+                          {isHarvesting
+                            ? `+${hourAwgYield.toFixed(1)} L/h condensing`
+                            : `${Math.round(hourSolar)} W/m² solar charging`}
+                        </span>
+                      </div>
+
+                      {/* 4 Compact Bio-Stabilization Metrics */}
+                      <div
+                        className="grid grid-cols-2 gap-2"
+                        data-testid="ma-hawa-panel"
+                      >
+                        <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
+                          <div className="text-[10.5px] text-[#94A3B8]">
+                            <SandTooltip
+                              title="Daily AWG Water Yield"
+                              content="Freshwater condensed from desert air over 24h when relative humidity is ≥ 45%, boosted by the calmer microclimate behind the palm-frond barrier."
+                              underline
+                            >
+                              <span>Water yield</span>
+                            </SandTooltip>
+                          </div>
+                          <div className="mt-0.5 text-[15px] font-semibold text-[#10B981] tabular-mono">
+                            {Math.round(bio.daily_water_yield_l).toLocaleString()}{" "}
+                            <span className="text-[10.5px] font-normal text-[#94A3B8]">
+                              L/day
+                            </span>
+                          </div>
+                          <div className="mt-0.5 truncate text-[9.5px] text-[#94A3B8] tabular-mono">
+                            {bio.optimal_harvest_window}
+                          </div>
+                        </div>
+
+                        <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
+                          <div className="text-[10.5px] text-[#94A3B8]">
+                            <SandTooltip
+                              title="Solar Energy Bank"
+                              content="Daily photovoltaic energy harvested from live Open-Meteo shortwave solar radiation (W/m²) to power nocturnal AWG condensation off-grid."
+                              underline
+                            >
+                              <span>Solar bank</span>
+                            </SandTooltip>
+                          </div>
+                          <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
+                            {bio.solar_charge_kwh.toFixed(1)}{" "}
+                            <span className="text-[10.5px] font-normal text-[#94A3B8]">
+                              kWh/day
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[9.5px] text-[#94A3B8] tabular-mono">
+                            {bio.deployed_awg_skids} solar AWG skid
+                            {bio.deployed_awg_skids === 1 ? "" : "s"}
+                          </div>
+                        </div>
+
+                        <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
+                          <div className="text-[10.5px] text-[#94A3B8]">
+                            <SandTooltip
+                              title="Native Flora Sustained (Live ET₀)"
+                              content="Native desert saplings (Ghaf & saltbush) sustained in the barrier's sheltered wake, computed using live FAO evapotranspiration (ET₀) reduced by the windbreak microclimate."
+                              underline
+                            >
+                              <span>Native flora sustained</span>
+                            </SandTooltip>
+                          </div>
+                          <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
+                            {bio.native_saplings_sustained.toLocaleString()}{" "}
+                            <span className="text-[10.5px] font-normal text-[#94A3B8]">
+                              saplings
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[9.5px] text-[#10B981] tabular-mono">
+                            −{bio.sheltered_et0_reduction_pct.toFixed(0)}% ET₀ in wake
+                          </div>
+                        </div>
+
+                        <div className="rounded border border-white/[0.06] bg-[#181C26] px-2.5 py-2">
+                          <div className="text-[10.5px] text-[#94A3B8]">
+                            <SandTooltip
+                              title="Desert Water Tanker Trips Avoided"
+                              content="Annual 10,000 L desert water-bowser deliveries eliminated for remote Liwa and Al Dhafra corridors by harvesting atmospheric moisture on site."
+                              underline
+                            >
+                              <span>Tanker trips avoided</span>
+                            </SandTooltip>
+                          </div>
+                          <div className="mt-0.5 text-[15px] font-semibold text-[#F3F4F6] tabular-mono">
+                            {bio.water_tanker_trips_avoided_yr.toLocaleString()}{" "}
+                            <span className="text-[10.5px] font-normal text-[#94A3B8]">
+                              /yr
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[9.5px] text-[#94A3B8] tabular-mono">
+                            10,000 L remote bowsers
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Eco-Compliance Footer Pill */}
+                      <div className="rounded border border-[#10B981]/25 bg-[#10B981]/8 px-2.5 py-1.5 text-center text-[10px] font-medium text-[#10B981] tabular-mono">
+                        100% Solar · Zero Groundwater Extraction · Biodegradable Palm Fronds
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 flex items-center justify-between rounded border border-white/[0.06] bg-[#181C26]/70 px-3 py-2 text-[11.5px] text-[#94A3B8]">
+                      <span>Ma Hawa AWG bio-stabilization is paused.</span>
+                      <button
+                        type="button"
+                        onClick={() => onToggleMaHawa(true)}
+                        className="cursor-pointer font-medium text-[#10B981] hover:underline"
+                      >
+                        Enable AWG
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-5">
               <div className="rounded border border-white/[0.05] bg-[#08090C] px-2 py-1.5">

@@ -24,6 +24,8 @@ interface AlDhafraMapProps {
   designId: BarrierDesignId;
   windDirDeg: number;
   windSpeedMs: number;
+  windGustMs?: number;
+  dustUgm3?: number;
   thresholdUtMs: number;
   meanTempC?: number;
   meanRhPct?: number;
@@ -170,6 +172,8 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       designId,
       windDirDeg,
       windSpeedMs,
+      windGustMs,
+      dustUgm3,
       thresholdUtMs,
       meanTempC,
       meanRhPct,
@@ -688,6 +692,41 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
                   ? ` · ${meanTempC.toFixed(0)}°C · ${meanRhPct.toFixed(0)}% RH`
                   : ""}
               </div>
+              {(windGustMs !== undefined || dustUgm3 !== undefined) && (
+                <div className="mt-1 flex items-center gap-2 border-t border-white/[0.07] pt-1 text-[10px] tabular-mono">
+                  {windGustMs !== undefined && (
+                    <span data-testid="hud-gusts" className="text-[#94A3B8]">
+                      Gusts{" "}
+                      <span
+                        className={
+                          windGustMs >= thresholdUtMs + 3
+                            ? "font-semibold text-[#F59E0B]"
+                            : "font-medium text-[#CBD5E1]"
+                        }
+                      >
+                        {windGustMs.toFixed(1)} m/s
+                      </span>
+                    </span>
+                  )}
+                  {windGustMs !== undefined && dustUgm3 !== undefined && (
+                    <span className="text-[#475569]">·</span>
+                  )}
+                  {dustUgm3 !== undefined && (
+                    <span data-testid="hud-dust" className="text-[#94A3B8]">
+                      Dust{" "}
+                      <span
+                        className={
+                          dustUgm3 >= 100
+                            ? "font-semibold text-[#F59E0B]"
+                            : "font-medium text-[#10B981]"
+                        }
+                      >
+                        {Math.round(dustUgm3)} µg/m³
+                      </span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

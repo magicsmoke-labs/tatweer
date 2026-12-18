@@ -239,16 +239,26 @@ export const App: React.FC = () => {
 
     const activeSiteWind =
       simulation?.hourly_forecast[selectedHour]?.wind_speed_ms ?? peakWind;
+    const activeGustMs =
+      simulation?.bio_stabilization?.hourly_gusts_ms[selectedHour] ??
+      simulation?.hourly_forecast[selectedHour]?.wind_gusts_ms;
+    const activeDustUgm3 =
+      simulation?.bio_stabilization?.hourly_dust_ugm3[selectedHour] ??
+      simulation?.hourly_forecast[selectedHour]?.dust_ugm3;
 
     return {
       peakRegionalWindMs: peakWind,
       activeSiteWindMs: activeSiteWind,
+      activeGustMs,
+      activeDustUgm3,
       windDirDeg: windDir,
       thresholdUtMs: thresholdUt,
       sectorStatus,
     };
   }, [regionalStatus, simulation, selectedHour, activeScenarioId, shamalOverride]);
 
+  const dataSource =
+    simulation?.data_source ?? regionalStatus?.data_source ?? "OFFLINE_CACHE";
   const shelteredZoneM = simulation?.kpis.sheltered_zone_m ?? 22.0;
 
   return (
@@ -257,6 +267,7 @@ export const App: React.FC = () => {
       <HeaderBar
         simulation={simulation}
         loading={loading}
+        dataSource={dataSource}
         sectorStatus={hourTelemetry.sectorStatus}
         peakRegionalWindMs={hourTelemetry.peakRegionalWindMs}
         shamalOverride={shamalOverride}
@@ -284,6 +295,8 @@ export const App: React.FC = () => {
           designId={designId}
           windDirDeg={hourTelemetry.windDirDeg}
           windSpeedMs={hourTelemetry.activeSiteWindMs}
+          windGustMs={hourTelemetry.activeGustMs}
+          dustUgm3={hourTelemetry.activeDustUgm3}
           thresholdUtMs={hourTelemetry.thresholdUtMs}
           meanTempC={simulation?.weather_meta.mean_temp_c}
           meanRhPct={simulation?.weather_meta.mean_rh_pct}
