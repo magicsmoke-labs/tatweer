@@ -276,3 +276,64 @@ def test_bio_stabilization_physics_honest_awg_and_extended_telemetry() -> None:
     assert bio["hourly_awg_mode"][13] == "SOLAR CHARGING / STANDBY"
     assert bio["hourly_awg_yield_l"][13] == 0.0
     assert bio["hourly_solar_wm2"][13] > 500.0
+
+
+def _make_uniform_weather(wind_ms: float, gust_ms: float, wind_dir_deg: float) -> dict:
+    return {
+        "source": "live",
+        "data_source": "LIVE_OPEN_METEO",
+        "is_live": True,
+        "shamal_override": False,
+        "hourly": [
+            {
+                "hour_index": h,
+                "time_label": f"{h:02d}:00",
+                "timestamp": f"2026-12-18T{h:02d}:00",
+                "wind_speed_ms": wind_ms,
+                "wind_gusts_ms": gust_ms,
+                "wind_dir_deg": wind_dir_deg,
+                "temperature_c": 29.0,
+                "relative_humidity_pct": 38.0,
+                "dew_point_c": 12.0,
+                "shortwave_radiation_wm2": 500.0 if 7 <= h <= 17 else 0.0,
+                "et0_mm": 0.25,
+                "dust_ugm3": 75.0,
+            }
+            for h in range(24)
+        ],
+    }
+
+
+def test_kpis_scale_dynamically_with_live_wind_and_alignment() -> None:
+    calm_bundle = _make_uniform_weather(wind_ms=3.6, gust_ms=5.0, wind_dir_deg=342.0)
+    windy_bundle = _make_uniform_weather(wind_ms=8.5, gust_ms=12.0, wind_dir_deg=342.0)
+    parallel_bundle = _make_uniform_weather(wind_ms=8.5, gust_ms=12.0, wind_dir_deg=72.0)
+
+    common = dict(
+        lat=23.65,
+        lon=53.50,
+        corridor_bearing_deg=72.0,
+        corridor_length_m=2600.0,
+        barrier_height_m=1.6,
+        design_id="cross_lattice",
+        ma_hawa_enabled=True,
+        scenario_id=None,
+    )
+
+    calm_sim = physics.run_simulation(weather_bundle=calm_bundle, **common)
+    windy_sim = physics.run_simulation(weather_bundle=windy_bundle, **common)
+    parallel_sim = physics.run_simulation(weather_bundle=parallel_bundle, **common)
+
+    # Calm site stays non-zero, while windy site scales up markedly
+    assert calm_sim["kpis"]["sand_blocked_tonnes_yr"] > 0.0
+    assert windy_sim["kpis"]["sand_blocked_tonnes_yr"] > calm_sim["kpis"]["sand_blocked_tonnes_yr"] * 2.5
+    assert windy_sim["kpis"]["cost_saved_aed"] > calm_sim["kpis"]["cost_saved_aed"] * 2.5
+    assert windy_sim["kpis"]["co2_avoided_kg"] > calm_sim["kpis"]["co2_avoided_kg"]
+
+    # Material quantities remain tied strictly to barrier geometry
+    assert calm_sim["kpis"]["palm_waste_tonnes"] == windy_sim["kpis"]["palm_waste_tonnes"]
+    assert calm_sim["kpis"]["equivalent_palms_pruned"] == windy_sim["kpis"]["equivalent_palms_pruned"]
+
+    # Broadside perpendicular barrier outperforms parallel wind alignment
+    assert windy_sim["kpis"]["capture_efficiency_pct"] > parallel_sim["kpis"]["capture_efficiency_pct"]
+    assert windy_sim["kpis"]["sand_blocked_tonnes_yr"] > parallel_sim["kpis"]["sand_blocked_tonnes_yr"]

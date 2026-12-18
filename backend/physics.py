@@ -400,10 +400,11 @@ def run_simulation(
     # Hourly Bagnold transport across 24h forecast
     capture_eff = float(design["annual_capture_efficiency"])
     height_factor = min(1.30, (barrier_height_m / 1.5) ** 0.7)
-    effective_trap = min(0.95, capture_eff * height_factor) if capture_eff > 0.0 else 0.0
+    base_trap = min(0.95, capture_eff * height_factor) if capture_eff > 0.0 else 0.0
 
     hourly_results: list[dict[str, Any]] = []
     daily_unmitigated_flux_kg_m = 0.0
+    daily_gust_flux_kg_m = 0.0
     active_saltation_hours = 0
 
     raw_hours = weather_bundle["hourly"]
@@ -414,8 +415,22 @@ def run_simulation(
         sheltered_zone_h=sheltered_zone_h,
     )
 
+    # Energy-weighted live barrier orientation alignment: sin(wind_dir - corridor_bearing)
+    weight_sum = sum(max(0.2, float(h["wind_speed_ms"]) ** 2) for h in raw_hours) or 1.0
+    live_alignment_sin = (
+        sum(
+            abs(math.sin(math.radians(float(h["wind_dir_deg"]) - corridor_bearing_deg)))
+            * max(0.2, float(h["wind_speed_ms"]) ** 2)
+            for h in raw_hours
+        )
+        / weight_sum
+    )
+    orientation_factor = 0.55 + 0.45 * live_alignment_sin
+    effective_trap = round(min(0.95, base_trap * orientation_factor), 4) if base_trap > 0.0 else 0.0
+
     for idx, h in enumerate(raw_hours):
         wind_speed = float(h["wind_speed_ms"])
+        wind_gust = float(bio_stabilization["hourly_gusts_ms"][idx])
         wind_dir = float(h["wind_dir_deg"])
         temp_c = float(h["temperature_c"])
         rh_pct = float(h["relative_humidity_pct"])
@@ -427,8 +442,10 @@ def run_simulation(
             active_saltation_hours += 1
 
         unmitigated_flux = compute_hourly_sand_flux(wind_speed, u_t, incidence)
+        gust_flux = compute_hourly_sand_flux(0.85 * wind_gust, u_t, incidence)
         residual_flux = round(unmitigated_flux * (1.0 - effective_trap), 3)
         daily_unmitigated_flux_kg_m += unmitigated_flux
+        daily_gust_flux_kg_m += gust_flux
 
         hourly_results.append(
             {
@@ -466,20 +483,30 @@ def run_simulation(
     cos_sum = sum(math.cos(math.radians(r["wind_dir_deg"])) * max(0.1, r["wind_speed_ms"]) for r in hourly_results)
     prevailing_dir = round((math.degrees(math.atan2(sin_sum, cos_sum)) + 360.0) % 360.0, 1)
 
-    # Annual sand-drift projection blending Al Dhafra seasonal Shamal climatology + synoptic regime
+    # Annual sand-drift projection coupled directly to live 24h wind energy, gusts, Bagnold flux & alignment
     clim_incidence = max(
         0.25,
         abs(math.sin(math.radians(PREVAILING_SHAMAL_DIR_DEG - corridor_bearing_deg))),
     )
-    climatology_flux_kg_m_yr = CLIMATOLOGY_FLUX_KG_M_YR * clim_incidence
+    blended_incidence = 0.35 * clim_incidence + 0.65 * max(0.18, live_alignment_sin)
+
+    mean_u3 = sum(r["wind_speed_ms"] ** 3 for r in hourly_results) / len(hourly_results)
+    mean_gust_u3 = sum((0.75 * r["wind_gusts_ms"]) ** 3 for r in hourly_results) / len(hourly_results)
+    wind_energy_ratio = (0.65 * mean_u3 + 0.35 * mean_gust_u3) / (DRY_THRESHOLD_VELOCITY_MS ** 3)
+    site_wind_factor = round(
+        max(0.32, min(2.40, 0.35 + 0.55 * (wind_energy_ratio ** 0.55))),
+        3,
+    )
+
+    effective_daily_flux_kg_m = daily_unmitigated_flux_kg_m + 0.35 * daily_gust_flux_kg_m
+    regional_floor_kg_m_yr = CLIMATOLOGY_FLUX_KG_M_YR * blended_incidence * site_wind_factor
 
     if weather_bundle.get("shamal_override"):
         # Stress-test storm-year projection weighted toward severe Shamal event intensity
-        annual_drift_kg_m = 0.45 * climatology_flux_kg_m_yr + 0.55 * (daily_unmitigated_flux_kg_m * 35.0)
+        annual_drift_kg_m = 0.40 * regional_floor_kg_m_yr + 0.60 * (effective_daily_flux_kg_m * 35.0)
     else:
-        # Blend seasonal Shamal baseline with current synoptic drift so calm days retain annual engineering relevance
-        synoptic_annual = daily_unmitigated_flux_kg_m * 115.0
-        annual_drift_kg_m = max(climatology_flux_kg_m_yr * 0.85, 0.70 * climatology_flux_kg_m_yr + 0.30 * synoptic_annual)
+        # Couple regional baseline continuously to live site wind energy + 24h Bagnold saltation integral
+        annual_drift_kg_m = 0.55 * regional_floor_kg_m_yr + 0.45 * (effective_daily_flux_kg_m * 95.0)
 
     sand_blocked_tonnes_yr = round(
         (annual_drift_kg_m * corridor_length_m / 1000.0) * effective_trap,
@@ -553,6 +580,8 @@ def run_simulation(
             "mean_threshold_ut_ms": mean_ut_ms,
             "active_saltation_hours": active_saltation_hours,
             "daily_unmitigated_flux_kg_m": round(daily_unmitigated_flux_kg_m, 2),
+            "site_wind_factor": site_wind_factor,
+            "wind_alignment_pct": round(live_alignment_sin * 100.0, 1),
         },
         "kpis": {
             "sand_blocked_tonnes_yr": sand_blocked_tonnes_yr,
