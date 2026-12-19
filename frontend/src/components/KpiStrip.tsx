@@ -23,10 +23,10 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
     <section
       dir={isRtl ? "rtl" : "ltr"}
       aria-label="Key Protection Metrics"
-      className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${valueFadeClass}`}
+      className={`grid grid-cols-2 gap-2.5 sm:gap-3 ${valueFadeClass}`}
     >
       {/* KPI 1: Sand blocked */}
-      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-3 sm:p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
             title={t.tooltips.sandBlockedTitle}
@@ -39,7 +39,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
         </div>
         <div
           dir="ltr"
-          className="mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
+          className="mt-2 flex items-baseline gap-1.5 text-[20px] sm:text-[25px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
           data-testid="kpi-sand-blocked"
         >
           <span>
@@ -63,7 +63,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       </div>
 
       {/* KPI 2: Palm waste repurposed */}
-      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-3 sm:p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
             title={t.tooltips.palmWasteTitle}
@@ -76,7 +76,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
         </div>
         <div
           dir="ltr"
-          className="mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
+          className="mt-2 flex items-baseline gap-1.5 text-[20px] sm:text-[25px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
           data-testid="kpi-palm-waste"
         >
           <span>{kpis ? kpis.palm_waste_tonnes.toFixed(1) : "—"}</span>
@@ -94,7 +94,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       </div>
 
       {/* KPI 3: Clearing cost & CO2 saved */}
-      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-3 sm:p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
             title={t.tooltips.costSavedTitle}
@@ -106,7 +106,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
         </div>
         <div
           dir="ltr"
-          className="mt-2 flex items-baseline gap-1.5 text-[24px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
+          className="mt-2 flex items-baseline gap-1.5 text-[18px] sm:text-[23px] font-semibold leading-none tracking-tight text-[#F3F4F6] tabular-mono"
           data-testid="kpi-cost-saved"
         >
           {kpis ? `AED ${Math.round(kpis.cost_saved_aed).toLocaleString()}` : "—"}
@@ -125,7 +125,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       </div>
 
       {/* KPI 4: Leeward sheltered zone */}
-      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      <div className="rounded-md border border-[#1E2430] bg-[#11141B] p-3 sm:p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="text-[12px] font-medium text-[#94A3B8]">
           <SandTooltip
             title={t.tooltips.shelteredZoneTitle}
@@ -139,7 +139,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
         </div>
         <div
           dir="ltr"
-          className={`mt-2 flex items-baseline gap-1.5 text-[26px] font-semibold leading-none tracking-tight tabular-mono ${
+          className={`mt-2 flex items-baseline gap-1.5 text-[20px] sm:text-[25px] font-semibold leading-none tracking-tight tabular-mono ${
             isOptimal ? "text-[#10B981]" : "text-[#F59E0B]"
           }`}
           data-testid="kpi-sheltered-zone"

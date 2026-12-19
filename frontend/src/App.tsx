@@ -8,6 +8,9 @@ import {
 } from "./components/OnboardingModal";
 import { ThreatFeed } from "./components/ThreatFeed";
 import { TimelineScrubber } from "./components/TimelineScrubber";
+import { WindFieldCard } from "./components/WindFieldCard";
+import { useIsCompactViewport } from "./hooks/useResponsiveMode";
+import { useLanguage } from "./i18n";
 import {
   exportSiteSpecCsv,
   exportSiteSpecJson,
@@ -26,6 +29,8 @@ import type {
 } from "./types/simulation";
 
 export const App: React.FC = () => {
+  const { t } = useLanguage();
+  const isCompactViewport = useIsCompactViewport();
   const [scenarios, setScenarios] = useState<ScenarioPreset[]>([]);
   const [designs, setDesigns] = useState<BarrierDesignPreset[]>([]);
   const [regionalStatus, setRegionalStatus] =
@@ -274,8 +279,8 @@ export const App: React.FC = () => {
   const shelteredZoneM = simulation?.kpis.sheltered_zone_m ?? 22.0;
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#08090C] text-[#F3F4F6]">
-      {/* Top 48px Command Ticker */}
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#08090C] text-[#F3F4F6]">
+      {/* Top Single-Row Command Ticker */}
       <HeaderBar
         simulation={simulation}
         loading={loading}
@@ -290,13 +295,13 @@ export const App: React.FC = () => {
       />
 
       {error && (
-        <div className="fixed inset-x-0 top-12 z-30 border-b border-[#F59E0B]/40 bg-[#F59E0B]/15 px-4 py-1 text-[11.5px] text-[#F59E0B] backdrop-blur-md">
+        <div className="fixed inset-x-0 top-[var(--hud-header-h)] z-30 border-b border-[#F59E0B]/40 bg-[#F59E0B]/15 px-4 py-1 text-[11.5px] text-[#F59E0B] backdrop-blur-md">
           Telemetry fault: {error}
         </div>
       )}
 
-      {/* Full-Viewport 100vw × 100vh Tactical GIS Theater Canvas */}
-      <main className="h-full w-full pt-12">
+      {/* Full-Viewport 100vw × 100dvh Tactical GIS Theater Canvas */}
+      <main className="h-full w-full pt-[var(--hud-header-h)]">
         <AlDhafraMap
           ref={mapHandleRef}
           lat={lat}
@@ -307,15 +312,10 @@ export const App: React.FC = () => {
           designId={designId}
           windDirDeg={hourTelemetry.windDirDeg}
           windSpeedMs={hourTelemetry.activeSiteWindMs}
-          windGustMs={hourTelemetry.activeGustMs}
-          dustUgm3={hourTelemetry.activeDustUgm3}
           thresholdUtMs={hourTelemetry.thresholdUtMs}
-          meanTempC={hourTelemetry.activeTempC}
-          meanRhPct={hourTelemetry.activeRhPct}
           drawerOpen={drawerOpen}
           isSimulating={loading}
           activeScenarioId={activeScenarioId}
-          activeScenarioName={activeScenario?.short_name ?? null}
           regionalCorridors={regionalStatus?.corridors ?? []}
           windStations={activeWindStations}
           selectedHour={selectedHour}
@@ -324,35 +324,81 @@ export const App: React.FC = () => {
         />
       </main>
 
-      {/* Left Floating Active Threat Feed + Map Camera Controls */}
-      <ThreatFeed
-        corridors={regionalStatus?.corridors ?? []}
-        selectedHour={selectedHour}
-        activeScenarioId={activeScenarioId}
-        onSelectCorridor={handleSelectCorridor}
-        onZoomIn={() => mapHandleRef.current?.zoomIn()}
-        onZoomOut={() => mapHandleRef.current?.zoomOut()}
-        onRecenter={() => mapHandleRef.current?.recenter()}
-        onOverview={() => mapHandleRef.current?.flyToOverview()}
-      />
-
-      {/* Bottom Centered 24-Hour Forecast Timeline Scrubber */}
-      <TimelineScrubber
-        selectedHour={selectedHour}
-        isPlaying={isPlaying}
-        hours={regionalStatus?.hours ?? []}
-        corridors={regionalStatus?.corridors ?? []}
-        drawerOpen={drawerOpen}
-        onChangeHour={(h) => {
-          setIsPlaying(false);
-          setSelectedHour(h);
+      {/* Unified Fluid Safe-Zone HUD Frame (auto-adjusts right margin when desktop drawer opens) */}
+      <div
+        dir="ltr"
+        className="pointer-events-none fixed inset-x-0 bottom-0 top-[var(--hud-header-h)] z-20 flex flex-col justify-between p-2 transition-[padding] duration-300 ease-out sm:p-3"
+        style={{
+          paddingRight:
+            !isCompactViewport && drawerOpen
+              ? "calc(var(--hud-drawer-w) + 0.75rem)"
+              : undefined,
         }}
-        onTogglePlay={() => setIsPlaying((p) => !p)}
-      />
+      >
+        {/* Top Safe Row: Active Threat Feed (left) + Active Wind Field (right) */}
+        <div className="relative flex w-full min-w-0 items-start justify-between gap-2 sm:gap-3">
+          <ThreatFeed
+            corridors={regionalStatus?.corridors ?? []}
+            selectedHour={selectedHour}
+            activeScenarioId={activeScenarioId}
+            isCompactViewport={isCompactViewport}
+            onSelectCorridor={handleSelectCorridor}
+            onZoomIn={() => mapHandleRef.current?.zoomIn()}
+            onZoomOut={() => mapHandleRef.current?.zoomOut()}
+            onRecenter={() => mapHandleRef.current?.recenter()}
+            onOverview={() => mapHandleRef.current?.flyToOverview()}
+          />
 
-      {/* Right Slide-Out Tactical Mitigation Drawer */}
+          <WindFieldCard
+            lat={lat}
+            lon={lon}
+            corridorBearingDeg={corridorBearingDeg}
+            windDirDeg={hourTelemetry.windDirDeg}
+            windSpeedMs={hourTelemetry.activeSiteWindMs}
+            windGustMs={hourTelemetry.activeGustMs}
+            dustUgm3={hourTelemetry.activeDustUgm3}
+            thresholdUtMs={hourTelemetry.thresholdUtMs}
+            meanTempC={hourTelemetry.activeTempC}
+            meanRhPct={hourTelemetry.activeRhPct}
+            isSimulating={loading}
+            activeScenarioId={activeScenarioId}
+            activeScenarioName={activeScenario?.short_name ?? null}
+          />
+        </div>
+
+        {/* Bottom Safe Row: Mobile SIMULATE·MITIGATE Pill (when compact & closed) + Centered 24h Timeline */}
+        <div className="flex w-full flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)]">
+          {isCompactViewport && !drawerOpen && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              data-testid="drawer-toggle-btn"
+              aria-expanded={false}
+              className="pointer-events-auto flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full border border-emerald-400/55 bg-[#0D1318]/95 px-4 py-2 text-[11px] font-semibold uppercase tracking-widest text-emerald-300 backdrop-blur-md shadow-[0_0_20px_rgba(16,185,129,0.25)] transition-all hover:border-emerald-300/80 hover:bg-[#101C1F]"
+            >
+              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+              <span>{t.simulateMitigateTab}</span>
+            </button>
+          )}
+
+          <TimelineScrubber
+            selectedHour={selectedHour}
+            isPlaying={isPlaying}
+            hours={regionalStatus?.hours ?? []}
+            corridors={regionalStatus?.corridors ?? []}
+            onChangeHour={(h) => {
+              setIsPlaying(false);
+              setSelectedHour(h);
+            }}
+            onTogglePlay={() => setIsPlaying((p) => !p)}
+          />
+        </div>
+      </div>
+
+      {/* Desktop Right Slide-Out Drawer / Mobile Bottom Sheet */}
       <MitigationDrawer
         open={drawerOpen}
+        isCompactViewport={isCompactViewport}
         onToggleOpen={() => setDrawerOpen((v) => !v)}
         activeScenario={activeScenario}
         designs={designs}

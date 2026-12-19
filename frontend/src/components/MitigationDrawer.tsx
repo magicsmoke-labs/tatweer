@@ -13,6 +13,7 @@ import { SandTooltip } from "./SandTooltip";
 
 interface MitigationDrawerProps {
   open: boolean;
+  isCompactViewport: boolean;
   onToggleOpen: () => void;
   activeScenario: ScenarioPreset | null;
   designs: BarrierDesignPreset[];
@@ -35,6 +36,7 @@ interface MitigationDrawerProps {
 
 export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
   open,
+  isCompactViewport,
   onToggleOpen,
   activeScenario,
   designs,
@@ -74,85 +76,20 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
       })
     : null;
 
-  return (
-    <div
-      dir="ltr"
-      className={`fixed bottom-0 right-0 top-12 z-20 flex w-full max-w-[445px] transition-transform duration-300 ease-out ${
-        open ? "translate-x-0" : "translate-x-full"
-      }`}
-      data-testid="mitigation-drawer"
-      aria-label="Tactical Mitigation Drawer"
-    >
-      {/* Persistent Left-Edge Collapse / Prominent SIMULATE · MITIGATE Handle Tab */}
-      <button
-        type="button"
-        onClick={onToggleOpen}
-        data-testid="drawer-toggle-btn"
-        aria-expanded={open}
-        title={open ? t.hideTab : t.simulateMitigateTab}
-        className={
-          open
-            ? "absolute -left-9 top-1/2 flex h-24 w-9 -translate-y-1/2 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-l-md border border-r-0 border-white/[0.1] bg-[#0B0D12]/90 text-[#CBD5E1] backdrop-blur-md shadow-hud-float transition-colors hover:border-[#10B981]/50 hover:bg-[#11141B] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
-            : "absolute -left-11 top-1/2 flex w-11 -translate-y-1/2 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-l-md border border-r-0 border-emerald-400/50 bg-[#0D1318]/95 px-2 py-4 text-emerald-300 backdrop-blur-md shadow-[0_0_20px_rgba(16,185,129,0.22)] transition-all duration-200 hover:-translate-x-0.5 hover:border-emerald-300/80 hover:bg-[#101C1F] hover:shadow-[0_0_26px_rgba(16,185,129,0.34)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
-        }
-      >
-        {open ? (
-          <>
-            <span className="text-[11px] font-semibold tabular-mono text-[#10B981]">
-              ›
-            </span>
-            <span
-              className="text-[9.5px] font-semibold uppercase tracking-widest text-[#94A3B8]"
-              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
-            >
-              {t.hideTab}
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0 text-emerald-300"
-            >
-              <path
-                d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-              />
-              <circle cx="5.5" cy="4.5" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
-              <circle cx="10.5" cy="8" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
-              <circle cx="6.5" cy="11.5" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
-            </svg>
-            <span
-              className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300"
-              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
-            >
-              {t.simulateMitigateTab}
-            </span>
-          </>
-        )}
-      </button>
+  const drawerBody = (
+    <>
+      {/* Non-blocking 2px indeterminate emerald/cyan progress shimmer along top border */}
+      {isSimulating && (
+        <div
+          data-testid="drawer-sync-progress"
+          aria-label="Updating site telemetry"
+          className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[2px] overflow-hidden bg-white/[0.04]"
+        >
+          <div className="drawer-sync-shimmer h-full w-1/3" />
+        </div>
+      )}
 
-      {/* Scrollable Drawer Body */}
-      <div className="telemetry-scroll relative flex h-full w-full flex-col gap-4 overflow-y-auto border-l border-white/[0.08] bg-[#0B0D12]/92 p-4 backdrop-blur-md">
-        {/* Non-blocking 2px indeterminate emerald/cyan progress shimmer along top border */}
-        {isSimulating && (
-          <div
-            data-testid="drawer-sync-progress"
-            aria-label="Updating site telemetry"
-            className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[2px] overflow-hidden bg-white/[0.04]"
-          >
-            <div className="drawer-sync-shimmer h-full w-1/3" />
-          </div>
-        )}
-
-        {/* Active Corridor Banner */}
+      {/* Active Corridor Banner */}
         <section
           dir={isRtl ? "rtl" : "ltr"}
           className="rounded-md border border-[#1E2430] bg-[#11141B] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
@@ -279,7 +216,7 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
           </div>
 
           {/* 3 Geometry Sliders */}
-          <div className="mt-3 grid grid-cols-3 gap-3 border-t border-white/[0.06] pt-3">
+          <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-white/[0.06] pt-3 min-[380px]:grid-cols-3">
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px]">
                 <SandTooltip
@@ -700,6 +637,132 @@ export const MitigationDrawer: React.FC<MitigationDrawerProps> = ({
             </div>
           </section>
         )}
+    </>
+  );
+
+  // Mobile & Portrait Mode: Smooth Scrollable Bottom Sheet
+  if (isCompactViewport) {
+    if (!open) return null;
+    return (
+      <>
+        <div
+          aria-hidden="true"
+          onClick={onToggleOpen}
+          className="fixed inset-0 top-[var(--hud-header-h)] z-30 bg-black/50 backdrop-blur-[2px]"
+        />
+        <div
+          dir="ltr"
+          data-testid="mitigation-drawer"
+          aria-label="Tactical Mitigation Drawer"
+          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[78dvh] flex-col overflow-hidden rounded-t-2xl border-t border-white/[0.14] bg-[#0B0D12]/96 pb-[env(safe-area-inset-bottom)] backdrop-blur-md shadow-[0_-12px_40px_rgba(0,0,0,0.65)]"
+        >
+          {/* Sticky Bottom Sheet Handle & Close Bar */}
+          <div
+            dir={isRtl ? "rtl" : "ltr"}
+            className="relative flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-2.5"
+          >
+            <div className="pointer-events-none absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-white/25" />
+            <div className="min-w-0 pt-1">
+              <div className="truncate text-[12.5px] font-semibold text-[#F3F4F6]">
+                {activeScenario
+                  ? (corridorMeta?.short ?? activeScenario.short_name)
+                  : t.customCorridorTitle}
+              </div>
+              <div className="text-[10px] text-[#94A3B8] tabular-mono">
+                {t.simulateMitigateTab}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onToggleOpen}
+              data-testid="drawer-toggle-btn"
+              aria-expanded={true}
+              aria-label={t.closeDrawer}
+              className="flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-md border border-white/[0.1] bg-[#181C26] text-[16px] text-[#CBD5E1] transition-colors hover:border-[#10B981]/50 hover:text-white"
+            >
+              ×
+            </button>
+          </div>
+
+          {/* Scrollable Bottom Sheet Body */}
+          <div className="telemetry-scroll relative flex flex-1 flex-col gap-3.5 overflow-y-auto px-3.5 pb-5 pt-3">
+            {drawerBody}
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  // Desktop / Landscape Mode: Fluid Right Slide-Out Side Drawer
+  return (
+    <div
+      dir="ltr"
+      style={{ width: "var(--hud-drawer-w)" }}
+      className={`fixed bottom-0 right-0 top-[var(--hud-header-h)] z-30 flex transition-transform duration-300 ease-out ${
+        open ? "translate-x-0" : "translate-x-full"
+      }`}
+      data-testid="mitigation-drawer"
+      aria-label="Tactical Mitigation Drawer"
+    >
+      {/* Persistent Left-Edge Collapse / Prominent SIMULATE · MITIGATE Handle Tab */}
+      <button
+        type="button"
+        onClick={onToggleOpen}
+        data-testid="drawer-toggle-btn"
+        aria-expanded={open}
+        title={open ? t.hideTab : t.simulateMitigateTab}
+        className={
+          open
+            ? "absolute -left-9 top-1/2 flex h-24 w-9 -translate-y-1/2 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-l-md border border-r-0 border-white/[0.1] bg-[#0B0D12]/90 text-[#CBD5E1] backdrop-blur-md shadow-hud-float transition-colors hover:border-[#10B981]/50 hover:bg-[#11141B] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
+            : "absolute -left-11 top-1/2 flex w-11 -translate-y-1/2 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-l-md border border-r-0 border-emerald-400/50 bg-[#0D1318]/95 px-2 py-4 text-emerald-300 backdrop-blur-md shadow-[0_0_20px_rgba(16,185,129,0.22)] transition-all duration-200 hover:-translate-x-0.5 hover:border-emerald-300/80 hover:bg-[#101C1F] hover:shadow-[0_0_26px_rgba(16,185,129,0.34)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981]"
+        }
+      >
+        {open ? (
+          <>
+            <span className="text-[11px] font-semibold tabular-mono text-[#10B981]">
+              ›
+            </span>
+            <span
+              className="text-[9.5px] font-semibold uppercase tracking-widest text-[#94A3B8]"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              {t.hideTab}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0 text-emerald-300"
+            >
+              <path
+                d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+              <circle cx="5.5" cy="4.5" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
+              <circle cx="10.5" cy="8" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
+              <circle cx="6.5" cy="11.5" r="1.5" fill="#0D1318" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+            <span
+              className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300"
+              style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+            >
+              {t.simulateMitigateTab}
+            </span>
+          </>
+        )}
+      </button>
+
+      {/* Scrollable Drawer Body */}
+      <div className="telemetry-scroll relative flex h-full w-full flex-col gap-4 overflow-y-auto border-l border-white/[0.08] bg-[#0B0D12]/92 p-4 backdrop-blur-md">
+        {drawerBody}
       </div>
     </div>
   );

@@ -6,7 +6,6 @@ interface TimelineScrubberProps {
   isPlaying: boolean;
   hours: string[];
   corridors: RegionalCorridorStatus[];
-  drawerOpen: boolean;
   onChangeHour: (hour: number) => void;
   onTogglePlay: () => void;
 }
@@ -16,7 +15,6 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
   isPlaying,
   hours,
   corridors,
-  drawerOpen,
   onChangeHour,
   onTogglePlay,
 }) => {
@@ -44,21 +42,17 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
 
   return (
     <div
-      className={`pointer-events-auto absolute bottom-3.5 z-20 w-[min(560px,calc(100vw-28px))] rounded-md border border-white/[0.08] bg-[#0B0D12]/88 px-3.5 py-2 backdrop-blur-md shadow-hud-float transition-all duration-300 ${
-        drawerOpen
-          ? "left-1/2 -translate-x-1/2 lg:left-[calc((100vw-445px)/2)]"
-          : "left-1/2 -translate-x-1/2"
-      }`}
+      className="pointer-events-auto w-[calc(100vw-1rem)] max-w-full rounded-md border border-white/[0.08] bg-[#0B0D12]/90 px-3 py-2 backdrop-blur-md shadow-hud-float sm:w-[min(92vw,540px)]"
       data-testid="timeline-scrubber"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
         {/* Play / Pause Button */}
         <button
           type="button"
           onClick={onTogglePlay}
           data-testid="timeline-play-btn"
           aria-label={isPlaying ? "Pause 24h forecast" : "Play 24h forecast"}
-          className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981] ${
+          className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#10B981] sm:h-8 sm:w-8 ${
             isPlaying
               ? "border-[#10B981]/60 bg-[#10B981]/18 text-[#10B981]"
               : "border-white/[0.1] bg-[#181C26] text-[#F3F4F6] hover:border-[#10B981]/50 hover:bg-[#202634]"
@@ -77,7 +71,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
         </button>
 
         {/* Active Hour Readout */}
-        <div className="w-[74px] shrink-0 leading-tight tabular-mono">
+        <div className="w-[66px] shrink-0 leading-tight tabular-mono sm:w-[74px]">
           <div
             className="text-[12px] font-semibold text-[#F3F4F6]"
             data-testid="timeline-hour-label"
@@ -90,7 +84,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
         </div>
 
         {/* 24h Slider + Mini Risk Spark-Strip */}
-        <div className="flex flex-1 flex-col gap-1">
+        <div className="flex min-h-[36px] flex-1 flex-col justify-center gap-1 sm:min-h-0">
           <input
             type="range"
             min={0}
@@ -102,7 +96,10 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
             data-testid="timeline-slider"
             className="hud-slider"
           />
-          <div className="grid grid-cols-24 gap-[2px]" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}>
+          <div
+            className="grid gap-[2px]"
+            style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}
+          >
             {hourBars.map((bar) => {
               const isSelected = bar.hour === selectedHour;
               const isRisk = bar.mobilizingCount > 0;

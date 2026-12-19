@@ -29,15 +29,10 @@ interface AlDhafraMapProps {
   designId: BarrierDesignId;
   windDirDeg: number;
   windSpeedMs: number;
-  windGustMs?: number;
-  dustUgm3?: number;
   thresholdUtMs: number;
-  meanTempC?: number;
-  meanRhPct?: number;
   drawerOpen: boolean;
   isSimulating: boolean;
   activeScenarioId: string | null;
-  activeScenarioName: string | null;
   regionalCorridors: RegionalCorridorStatus[];
   windStations: WindStationSample[];
   selectedHour: number;
@@ -163,12 +158,6 @@ function enhanceBasemapContrast(map: maplibregl.Map): void {
   }
 }
 
-function compassCardinal(deg: number): string {
-  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  const idx = Math.round((deg % 360) / 45) % 8;
-  return dirs[idx];
-}
-
 export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>(
   (
     {
@@ -180,15 +169,10 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       designId,
       windDirDeg,
       windSpeedMs,
-      windGustMs,
-      dustUgm3,
       thresholdUtMs,
-      meanTempC,
-      meanRhPct,
       drawerOpen,
       isSimulating,
       activeScenarioId,
-      activeScenarioName,
       regionalCorridors,
       windStations,
       selectedHour,
@@ -197,7 +181,7 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
     },
     ref
   ) => {
-    const { isRtl, t } = useLanguage();
+    const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<maplibregl.Map | null>(null);
     const markersRef = useRef<
@@ -214,8 +198,6 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
     >(new Map());
     const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
     const syncPingMarkerRef = useRef<maplibregl.Marker | null>(null);
-    const prevSimulatingRef = useRef<boolean>(false);
-    const [justUpdated, setJustUpdated] = useState<boolean>(false);
     const readyRef = useRef<boolean>(false);
 
     const clickLocationRef = useRef(onSelectLocation);
@@ -226,12 +208,20 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
     const drawerOpenRef = useRef(drawerOpen);
     drawerOpenRef.current = drawerOpen;
 
-    const getCameraPadding = () => ({
-      top: 72,
-      bottom: 84,
-      left: 310,
-      right: drawerOpenRef.current && window.innerWidth >= 1024 ? 465 : 36,
-    });
+    const getCameraPadding = () => {
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
+      if (vw < 768) {
+        return { top: 72, bottom: 130, left: 24, right: 24 };
+      }
+      const feedW = Math.min(340, Math.max(250, vw * 0.22));
+      const drawerW = Math.min(440, Math.max(320, vw * 0.3));
+      return {
+        top: 72,
+        bottom: 92,
+        left: Math.round(feedW + 20),
+        right: drawerOpenRef.current ? Math.round(drawerW + 24) : 36,
+      };
+    };
 
     const activeGeometry = useMemo(() => {
       const polyline = buildCorridorPolyline(
@@ -610,17 +600,6 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       }
     }, [mapInstance, regionalCorridors, selectedHour, activeScenarioId, t]);
 
-    // Brief emerald border flash on Active Wind Field card when fresh live data lands
-    useEffect(() => {
-      if (prevSimulatingRef.current && !isSimulating) {
-        setJustUpdated(true);
-        const timer = window.setTimeout(() => setJustUpdated(false), 650);
-        prevSimulatingRef.current = isSimulating;
-        return () => window.clearTimeout(timer);
-      }
-      prevSimulatingRef.current = isSimulating;
-    }, [isSimulating]);
-
     // Animated emerald radar ping ring around active/dropped pin while fetching live telemetry
     useEffect(() => {
       const map = mapInstance;
@@ -647,13 +626,6 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
       }
     }, [mapInstance, isSimulating, lat, lon]);
 
-    const isRiskWind = windSpeedMs >= thresholdUtMs;
-    const windSignalColor = isRiskWind ? "#F59E0B" : "#10B981";
-    const incidenceDeg = Math.round(
-      Math.abs(Math.sin(((windDirDeg - corridorBearingDeg) * Math.PI) / 180)) *
-        90
-    );
-
     return (
       <div className="relative h-full w-full overflow-hidden bg-[#08090C]">
         <div
@@ -673,172 +645,6 @@ export const AlDhafraMap = React.forwardRef<AlDhafraMapHandle, AlDhafraMapProps>
           barrierSpeedFactor={DESIGN_SPEED_FACTOR[designId] ?? 0.3}
           barrierActive={designId !== "control"}
         />
-
-        {/* Top-Right Floating Wind Vector Micro-Compass (shifts left when drawer is open) */}
-        <div
-          className={`pointer-events-none absolute top-[60px] z-20 transition-all duration-300 ${
-            drawerOpen ? "right-3.5 lg:right-[460px]" : "right-3.5"
-          }`}
-        >
-          <div
-            className={`flex items-center gap-2.5 rounded-md border bg-[#0B0D12]/88 px-3 py-2 backdrop-blur-md shadow-hud-float transition-colors duration-300 ${
-              justUpdated
-                ? "border-[#10B981]/75 shadow-[0_0_0_1px_rgba(16,185,129,0.28)]"
-                : "border-white/[0.08]"
-            }`}
-            data-testid="wind-bearing-hud"
-          >
-            <svg
-              width="38"
-              height="38"
-              viewBox="0 0 42 42"
-              aria-label="Wind bearing vector"
-              className="shrink-0"
-            >
-              <circle
-                cx="21"
-                cy="21"
-                r="18"
-                fill="rgba(8,9,12,0.75)"
-                stroke="#1E2430"
-                strokeWidth="1.2"
-              />
-              <text
-                x="21"
-                y="9"
-                textAnchor="middle"
-                fill="#64748B"
-                fontSize="6"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                N
-              </text>
-              <line
-                x1="21"
-                y1="9"
-                x2="21"
-                y2="33"
-                stroke="#10B981"
-                strokeWidth="1.4"
-                strokeDasharray="2.5 2"
-                transform={`rotate(${corridorBearingDeg} 21 21)`}
-              />
-              <g transform={`rotate(${(windDirDeg + 180) % 360} 21 21)`}>
-                <line
-                  x1="21"
-                  y1="30"
-                  x2="21"
-                  y2="11"
-                  stroke={windSignalColor}
-                  strokeWidth="2"
-                />
-                <polygon
-                  points="21,8.5 17.5,14.5 24.5,14.5"
-                  fill={windSignalColor}
-                />
-              </g>
-            </svg>
-
-            <div dir={isRtl ? "rtl" : "ltr"} className="leading-snug">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10.5px] font-medium text-[#94A3B8]">
-                  {t.activeWindField}
-                </span>
-                {isSimulating && (
-                  <span
-                    data-testid="hud-updating-badge"
-                    className="inline-flex items-center gap-1 rounded border border-[#10B981]/40 bg-[#10B981]/12 px-1.5 py-0.2 text-[9px] font-semibold tracking-wider text-[#10B981] tabular-mono"
-                  >
-                    <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
-                    {t.updating}
-                  </span>
-                )}
-              </div>
-              <div
-                data-testid="hud-site-label"
-                className="text-[9.5px] font-medium tracking-wider text-[#CBD5E1] tabular-mono"
-              >
-                {activeScenarioId ? (
-                  <>
-                    <span>
-                      {t.corridors[activeScenarioId]?.tag ??
-                        (CORRIDOR_NODE_LABELS[activeScenarioId] ??
-                          activeScenarioName ??
-                          "CORRIDOR")}
-                    </span>{" "}
-                    ·{" "}
-                    <span dir="ltr">
-                      {lat.toFixed(2)}°N, {lon.toFixed(2)}°E
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>{t.customPin}</span> ·{" "}
-                    <span dir="ltr">
-                      {lat.toFixed(2)}°N, {lon.toFixed(2)}°E
-                    </span>
-                  </>
-                )}
-              </div>
-              <div
-                dir="ltr"
-                className="text-[12px] font-semibold tabular-mono"
-                style={{ color: windSignalColor }}
-              >
-                {Math.round(windDirDeg)}° {compassCardinal(windDirDeg)} ·{" "}
-                {windSpeedMs.toFixed(1)} m/s
-              </div>
-              <div className="text-[10px] text-[#94A3B8] tabular-mono">
-                <span dir="ltr">{incidenceDeg}°</span> {t.normalIncidence}
-                {meanTempC !== undefined && meanRhPct !== undefined ? (
-                  <span dir="ltr">
-                    {" "}
-                    · {meanTempC.toFixed(0)}°C · {meanRhPct.toFixed(0)}% RH
-                  </span>
-                ) : (
-                  ""
-                )}
-              </div>
-              {(windGustMs !== undefined || dustUgm3 !== undefined) && (
-                <div className="mt-1 flex items-center gap-2 border-t border-white/[0.07] pt-1 text-[10px] tabular-mono">
-                  {windGustMs !== undefined && (
-                    <span data-testid="hud-gusts" className="text-[#94A3B8]">
-                      {t.gusts}{" "}
-                      <span
-                        dir="ltr"
-                        className={
-                          windGustMs >= thresholdUtMs + 3
-                            ? "font-semibold text-[#F59E0B]"
-                            : "font-medium text-[#CBD5E1]"
-                        }
-                      >
-                        {windGustMs.toFixed(1)} m/s
-                      </span>
-                    </span>
-                  )}
-                  {windGustMs !== undefined && dustUgm3 !== undefined && (
-                    <span className="text-[#475569]">·</span>
-                  )}
-                  {dustUgm3 !== undefined && (
-                    <span data-testid="hud-dust" className="text-[#94A3B8]">
-                      {t.dust}{" "}
-                      <span
-                        dir="ltr"
-                        className={
-                          dustUgm3 >= 100
-                            ? "font-semibold text-[#F59E0B]"
-                            : "font-medium text-[#10B981]"
-                        }
-                      >
-                        {Math.round(dustUgm3)} µg/m³
-                      </span>
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
       </div>
     );
   }
